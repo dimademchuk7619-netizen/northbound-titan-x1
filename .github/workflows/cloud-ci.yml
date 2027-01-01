@@ -52,3 +52,14 @@ jobs:
         run: |
           python cloud/cluster_r03/node_agent.py | tee node-resources.json
           python -c 'import json; d=json.load(open("node-resources.json")); assert d["cpu"] >= 0 and d["ram_mib"] >= 0 and d["gpu_mib"] == 0 and not d["gpu_verified"]'
+      - name: R08.5 measured local performance
+        working-directory: cloud/cluster_r03
+        run: |
+          python performance_engine.py | tee titan-performance.json
+          python -c 'import json; d=json.load(open("titan-performance.json")); assert d["cpu"]["samples"] and d["memory"]["mib_per_second"] > 0 and d["filesystem"]["write_mib_s"] > 0 and not d["gpu_verified"]'
+          cat titan-performance.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titan-performance
+          path: cloud/cluster_r03/titan-performance.json
+          retention-days: 3

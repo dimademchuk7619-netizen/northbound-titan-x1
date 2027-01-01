@@ -22,7 +22,10 @@ class UefiBootTest(unittest.TestCase):
     def test_system_disk(self):
         self.boot(True, secure=True, disk=True)
 
-    def boot(self, tpm, secure=False, disk=False):
+    def test_install_media_attachment(self):
+        self.boot(True, secure=True, disk=True, media=True)
+
+    def boot(self, tpm, secure=False, disk=False, media=False):
         firmware = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
         variables = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
         if secure:
@@ -49,6 +52,11 @@ class UefiBootTest(unittest.TestCase):
                 self.assertEqual(info["virtual-size"],64*1024**3)
                 self.assertLess(image.stat().st_size,16*1024**2)
                 extra+=["-drive",f"file={image},format=qcow2,if=ide,id=systemdisk"]
+            if media:
+                iso=root / "test-media.iso"
+                # Synthetic read-only media, not a Windows installer.
+                iso.write_bytes(bytes(2048*32))
+                extra+=["-drive",f"file={iso},format=raw,media=cdrom,if=ide,readonly=on,id=installmedia","-boot","order=d"]
             qmp=root / "qmp.sock"
             p = subprocess.Popen(["qemu-system-x86_64","-machine","q35,smm=on" if secure else "q35","-accel","tcg","-m","512",
                 "-display","none","-monitor","none","-nic","none",
@@ -82,6 +90,8 @@ class UefiBootTest(unittest.TestCase):
                             if disk:
                                 blocks=cmd("query-block")
                                 self.assertTrue(any(x.get("inserted",{}).get("image",{}).get("virtual-size")==64*1024**3 for x in blocks))
+                            if media:
+                                self.assertTrue(any(x.get("device")=="installmedia" and x.get("inserted",{}).get("ro") is True for x in blocks))
                             devices=cmd("query-tpm")
                             self.assertTrue(any(x["id"]=="tpm0" and x["model"]=="tpm-tis" for x in devices))
             finally:

@@ -1,0 +1,66 @@
+name: TITAN LOCAL R04
+on:
+  push:
+    branches: [feature/titan-local-r04]
+    paths: ['local/**', '.github/workflows/titan-local-r04.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          $p='C:\My Games\Test.uproject'
+          foreach($script in './local/Titan60.ps1','./local/TitanLocal.ps1'){
+            $plain=@(& $script -Preview -Project $p)
+            $map=@(& $script -Preview -Project $p -Map /Game/Test)
+            if($plain.Count -ne 1 -or $plain[0] -cne ('"'+$p+'" -game')){throw 'Unexpected flags'}
+            if($map.Count -ne 1 -or $map[0] -cne ('"'+$p+'" /Game/Test -game')){throw 'Map flags'}
+            Write-Host "PASS original $script"
+          }
+          @('FrameTime,GameThread') + (@('10,4')*90) + (@('30,6')*10) + @('[Platform],Windows') | Set-Content a.csv
+          @('Events,FrameTime') + (@(',16')*100) | Set-Content b.csv
+          $r=@(./local/Titan60.ps1 -Csv a.csv,b.csv)
+          if($r[0].AllFramesWithin60Budget -or !$r[1].AllFramesWithin60Budget -or $r.Count -ne 2 -or $r[0].MeanFPS -ne 83.33 -or $r[0].P95ms -ne 30 -or $r[0].Within60Pct -ne 90 -or $r[1].OverBudget -ne 0){throw 'Metrics mismatch'}
+          foreach($v in '0','NaN','-1','abc'){
+            @('FrameTime,GameThread') + (@("$v,1")*100) | Set-Content bad.csv
+            $failed=$false
+            try { ./local/Titan60.ps1 -Csv bad.csv } catch { $failed=$true }
+            if(!$failed){throw 'Invalid data accepted'}
+          }
+          Write-Host 'PASS comparison preview and synthetic CSV checks'
+          @('Events,FrameTime') + (@(',10')*60) + @('"door,open",50',',20',',10',',80') | Set-Content spikes.csv
+          $s=./local/Titan60.ps1 -Csv spikes.csv
+          if($s.WorstFrame -ne 64 -or $s.WorstMs -ne 80 -or $s.WorstStartSec -ne 0.68 -or $s.LongestOverBudgetFrames -ne 2 -or $s.FramesAtLeast50ms -ne 2){throw 'Spike mismatch'}
+          Write-Host 'PASS spikes and quoted events'
+      - name: Mock Windows sampling
+        shell: pwsh
+        run: |
+          $env:LOCALAPPDATA=$env:RUNNER_TEMP
+          function Get-CimInstance($ClassName,$Filter,$ErrorAction){
+            switch -Wildcard ($ClassName){
+              '*_Processor' { return @{PercentProcessorTime=71} }
+              '*PhysicalDisk' { throw 'unavailable' }
+              '*_Memory' { return @{AvailableMBytes=4096;CommitLimit=24GB;CommittedBytes=10GB} }
+              default { return @{} }
+            }
+          }
+          function Start-Process($FilePath,$ArgumentList,[switch]$PassThru){
+            $script:mock=[pscustomobject]@{HasExited=$false;WorkingSet64=2GB}
+            $script:mock | Add-Member ScriptMethod Refresh {}
+            $script:mock | Add-Member ScriptMethod Finish {$this.HasExited=$true}
+            $global:testProcess=$script:mock
+            return $script:mock
+          }
+          function Start-Sleep($Seconds){$global:testProcess.Finish()}
+          New-Item mock.uproject -ItemType File
+          ./local/TitanLocal.ps1 -Project ./mock.uproject -Editor ./mock.uproject -Launch
+          $sample=Import-Csv "$env:RUNNER_TEMP/TitanLocal-Original-*.csv"
+          if($sample.SystemCpuPct -ne '71' -or $sample.SystemDiskReadBps -or $sample.UEWorkingMiB -ne '2048'){throw 'Counter mismatch'}
+          Write-Host 'PASS mocked sampling without disk counters'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TITAN-LOCAL-R04
+          path: local/

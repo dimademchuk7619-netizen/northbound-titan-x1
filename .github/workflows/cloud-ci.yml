@@ -87,4 +87,4 @@ jobs:
           sudo test -f "$kernel"
           sudo cp "$kernel" "$RUNNER_TEMP/titan-vmlinuz"
           sudo chmod 644 "$RUNNER_TEMP/titan-vmlinuz"
-          TITAN_LINUX_KERNEL="$RUNNER_TEMP/titan-vmlinuz" python -m unittest -v test_r09_linux_boot test_r09_linux_shell
+          TITAN_LINUX_KERNEL="$RUNNER_TEMP/titan-vmlinuz" python -m unittest -v test_r09_linux_boot test_r09_linux_shell test_r09_remote_console

@@ -1,4 +1,5 @@
-module titan_depth_tb;
+module titan_depth_tb #(parameter BOUNDED=1);
+ integer elapsed;
  reg clk=0,rst=1,start=0;
  always #5 clk=~clk;
  reg [95:0] rom[0:164];
@@ -10,7 +11,7 @@ module titan_depth_tb;
  wire [11:0] depth;
  wire push=(cycles%7!=2);
  wire take=(cycles%5>=2);
- titan_depth dut(clk,rst,start,rom[base][4:0],index,rom[base+1+index],
+ titan_depth #(.BOUNDED(BOUNDED)) dut(clk,rst,start,rom[base][4:0],index,rom[base+1+index],
                  valid,ready && push,rgb,depth,done);
  titan_frame frame(clk,rst,rgb,valid && push,take,ready,out_valid,last,out_rgb);
  reg stalled=0, completed;
@@ -31,11 +32,15 @@ module titan_depth_tb;
    rst=0;
    for(scene=0;scene<5;scene=scene+1) begin
      base=33*scene;
-     count=0; reads=0;
+     count=0; reads=0; elapsed=0;
      start=1;
      @(negedge clk); start=0;
      while(reads<2048) begin
        @(posedge clk);
+       if(count==0) begin
+         if(valid && ready && push) $display("RASTER %0d %0d",scene,elapsed);
+         else elapsed=elapsed+1;
+       end
        if(stalled && (valid!==1 || prev!=={depth,rgb})) $fatal(1,"unstable");
        stalled=valid && !(ready && push);
        prev={depth,rgb};

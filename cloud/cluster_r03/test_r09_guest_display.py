@@ -60,27 +60,8 @@ class GuestDisplayTest(unittest.TestCase):
                             if matched: break
                             time.sleep(.2)
                         self.assertTrue(matched,"Guest VGA red framebuffer not observed")
+                        # Client requests input over TCP; host applies it to QEMU.
                         before=rgb.copy()
-                        command("send-key",{"keys":[{"type":"qcode","data":"a"}]})
-                        deadline=time.monotonic()+10
-                        changed=False
-                        while time.monotonic()<deadline:
-                            command("screendump",{"filename":str(frame)})
-                            with Image.open(frame) as im:
-                                after=im.convert("RGB")
-                                pixel=after.getpixel((im.width//2,im.height//2))
-                            if pixel[1]>100 and pixel[0]<30 and pixel[2]<30:
-                                changed=True
-                                break
-                            time.sleep(.2)
-                        self.assertTrue(changed,"Guest did not react to keyboard input")
-                        # Send the actual captured frame through a local TCP connection.
-                        self.assertNotEqual(before.tobytes(),after.tobytes())
-                        payloads=[]
-                        for image in (before,after):
-                            encoded=io.BytesIO()
-                            image.save(encoded,format="PNG")
-                            payloads.append(encoded.getvalue())
                         with socket.socket() as listener:
                             listener.bind(("127.0.0.1",0))
                             listener.listen(1)
@@ -88,17 +69,35 @@ class GuestDisplayTest(unittest.TestCase):
                             with socket.create_connection(listener.getsockname(),timeout=3) as client:
                                 with listener.accept()[0] as server:
                                     server.settimeout(3)
-                                    with client.makefile("rb") as wire:
-                                        for sequence,payload in enumerate(payloads):
+                                    with client.makefile("rb") as wire, server.makefile("rb") as requests:
+                                        def transfer(image,sequence):
+                                            encoded=io.BytesIO()
+                                            image.save(encoded,format="PNG")
+                                            payload=encoded.getvalue()
                                             self.assertLess(len(payload),4*1024*1024)
                                             server.sendall(struct.pack("!II",sequence,len(payload))+payload)
                                             number,size=struct.unpack("!II",wire.read(8))
                                             self.assertEqual((number,size),(sequence,len(payload)))
-                                            received=wire.read(size)
-                                            self.assertEqual(received,payload)
-                                            with Image.open(io.BytesIO(received)) as decoded:
-                                                expected=(before,after)[sequence]
-                                                self.assertEqual(decoded.convert("RGB").tobytes(),expected.tobytes())
+                                            with Image.open(io.BytesIO(wire.read(size))) as decoded:
+                                                self.assertEqual(decoded.convert("RGB").tobytes(),image.tobytes())
+                                        transfer(before,0)
+                                        client.sendall(b"KEY a\n")
+                                        self.assertEqual(requests.readline(32),b"KEY a\n")
+                                        command("send-key",{"keys":[{"type":"qcode","data":"a"}]})
+                                        deadline=time.monotonic()+10
+                                        changed=False
+                                        while time.monotonic()<deadline:
+                                            command("screendump",{"filename":str(frame)})
+                                            with Image.open(frame) as im:
+                                                after=im.convert("RGB")
+                                            pixel=after.getpixel((after.width//2,after.height//2))
+                                            if pixel[1]>100 and pixel[0]<30 and pixel[2]<30:
+                                                changed=True
+                                                break
+                                            time.sleep(.2)
+                                        self.assertTrue(changed,"Guest did not react to client input")
+                                        self.assertNotEqual(before.tobytes(),after.tobytes())
+                                        transfer(after,1)
             finally:
                 p.terminate()
                 try: p.wait(timeout=3)

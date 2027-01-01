@@ -1,4 +1,4 @@
-module titan_depth_tb #(parameter BOUNDED=1);
+module titan_depth_tb #(parameter BOUNDED=1, parameter QUAD=1);
  integer elapsed;
  reg clk=0,rst=1,start=0;
  always #5 clk=~clk;
@@ -11,7 +11,7 @@ module titan_depth_tb #(parameter BOUNDED=1);
  wire [11:0] depth;
  wire push=(cycles%7!=2);
  wire take=(cycles%5>=2);
- titan_depth #(.BOUNDED(BOUNDED)) dut(clk,rst,start,rom[base][4:0],index,rom[base+1+index],
+ titan_depth #(.BOUNDED(BOUNDED),.QUAD(QUAD)) dut(clk,rst,start,rom[base][4:0],index,rom[base+1+index],
                  valid,ready && push,rgb,depth,done);
  titan_frame frame(clk,rst,rgb,valid && push,take,ready,out_valid,last,out_rgb);
  reg stalled=0, completed;

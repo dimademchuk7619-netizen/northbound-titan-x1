@@ -19,7 +19,10 @@ class UefiBootTest(unittest.TestCase):
     def test_secure_boot_firmware(self):
         self.boot(True, secure=True)
 
-    def boot(self, tpm, secure=False):
+    def test_system_disk(self):
+        self.boot(True, secure=True, disk=True)
+
+    def boot(self, tpm, secure=False, disk=False):
         firmware = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
         variables = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
         if secure:
@@ -39,6 +42,13 @@ class UefiBootTest(unittest.TestCase):
                 endpoint=root / "tpm.sock"
                 subprocess.run(["swtpm","socket","--tpm2","--tpmstate",f"dir={state}","--ctrl",f"type=unixio,path={endpoint}","--daemon","--terminate"],check=True,timeout=10)
                 extra+=["-chardev",f"socket,id=chrtpm,path={endpoint}","-tpmdev","emulator,id=tpm0,chardev=chrtpm","-device","tpm-tis,tpmdev=tpm0"]
+            if disk:
+                image=root / "system.qcow2"
+                subprocess.run(["qemu-img","create","-f","qcow2",str(image),"64G"],check=True,timeout=15)
+                info=json.loads(subprocess.check_output(["qemu-img","info","--output=json",str(image)],timeout=15))
+                self.assertEqual(info["virtual-size"],64*1024**3)
+                self.assertLess(image.stat().st_size,16*1024**2)
+                extra+=["-drive",f"file={image},format=qcow2,if=ide,id=systemdisk"]
             qmp=root / "qmp.sock"
             p = subprocess.Popen(["qemu-system-x86_64","-machine","q35,smm=on" if secure else "q35","-accel","tcg","-m","512",
                 "-display","none","-monitor","none","-nic","none",
@@ -69,6 +79,9 @@ class UefiBootTest(unittest.TestCase):
                                     if "error" in reply: raise RuntimeError(reply)
                                     if "return" in reply: return reply["return"]
                             cmd("qmp_capabilities")
+                            if disk:
+                                blocks=cmd("query-block")
+                                self.assertTrue(any(x.get("inserted",{}).get("image",{}).get("virtual-size")==64*1024**3 for x in blocks))
                             devices=cmd("query-tpm")
                             self.assertTrue(any(x["id"]=="tpm0" and x["model"]=="tpm-tis" for x in devices))
             finally:

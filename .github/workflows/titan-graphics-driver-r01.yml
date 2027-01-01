@@ -1,0 +1,40 @@
+name: TITAN Graphics Driver R01
+on:
+  push:
+    branches: [feature/titan-graphics-driver-r01]
+    paths: ['graphics/titan_driver/**', '.github/workflows/titan-graphics-driver-r01.yml']
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test device policy
+        run: |
+          PYTHONPATH=graphics/titan_driver python3 - <<'PY'
+          import unittest
+          from device_policy import Device, select_device
+          cpu=Device('software','cpu',(1,4),0,True)
+          gpu=Device('discrete fixture','discrete',(1,3),8*1024**3,True)
+          igpu=Device('integrated fixture','integrated',(1,4),1024**3,True)
+          class Tests(unittest.TestCase):
+              def test_hardware_priority(self):
+                  self.assertEqual(select_device([cpu,igpu,gpu]),gpu)
+              def test_no_fake_hardware(self):
+                  with self.assertRaises(RuntimeError): select_device([cpu])
+              def test_explicit_fallback(self):
+                  self.assertEqual(select_device([cpu],allow_software=True),cpu)
+              def test_empty(self):
+                  with self.assertRaises(RuntimeError): select_device([])
+              def test_old_api(self):
+                  with self.assertRaises(RuntimeError): select_device([Device('old','discrete',(1,1),0,True)])
+              def test_no_queue(self):
+                  with self.assertRaises(RuntimeError): select_device([Device('bad','discrete',(1,3),0,False)])
+              def test_negative_memory(self):
+                  with self.assertRaises(RuntimeError): select_device([Device('bad','discrete',(1,3),-1,True)])
+          unittest.main(verbosity=2)
+          PY
+      - name: Evidence scope
+        run: echo 'Synthetic device policy tests only; no physical GPU or kernel driver validated.'

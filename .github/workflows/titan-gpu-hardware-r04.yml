@@ -45,7 +45,7 @@ jobs:
                   return (80,51,100)
               if radius+(y-13)**2 <= 36:
                   return (255,243,175)
-              return (40+11*y,26+5*y,100+3*y)
+              return (min(255,40+11*y),26+5*y,100+3*y)
           with Image.open('sunset.ppm') as im:
               assert im.size == (64,32)
               for y in range(32):

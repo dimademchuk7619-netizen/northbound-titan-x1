@@ -1,4 +1,6 @@
 import json
+import io
+import struct
 import os
 import shutil
 import socket
@@ -55,6 +57,27 @@ class GuestDisplayTest(unittest.TestCase):
                             if matched: break
                             time.sleep(.2)
                         self.assertTrue(matched,"Guest VGA red framebuffer not observed")
+                        # Send the actual captured frame through a local TCP connection.
+                        encoded=io.BytesIO()
+                        rgb.save(encoded,format="PNG")
+                        payload=encoded.getvalue()
+                        self.assertLess(len(payload),4*1024*1024)
+                        with socket.socket() as listener:
+                            listener.bind(("127.0.0.1",0))
+                            listener.listen(1)
+                            listener.settimeout(3)
+                            with socket.create_connection(listener.getsockname(),timeout=3) as client:
+                                with listener.accept()[0] as server:
+                                    server.settimeout(3)
+                                    server.sendall(struct.pack("!I",len(payload))+payload)
+                                    with client.makefile("rb") as wire:
+                                        size=struct.unpack("!I",wire.read(4))[0]
+                                        self.assertEqual(size,len(payload))
+                                        received=wire.read(size)
+                                    self.assertEqual(received,payload)
+                                    with Image.open(io.BytesIO(received)) as decoded:
+                                        self.assertEqual(decoded.size,rgb.size)
+                                        self.assertEqual(decoded.convert("RGB").tobytes(),rgb.tobytes())
             finally:
                 p.terminate()
                 try: p.wait(timeout=3)

@@ -20,7 +20,7 @@ class GuestDisplayTest(unittest.TestCase):
             root = Path(d)
             disk = root / "boot.img"
             # BIOS mode 13h, fill 64000 VGA pixels with palette index 4.
-            guest = bytes.fromhex("b8 13 00 cd 10 b8 00 a0 8e c0 31 ff b9 00 fa b0 04 fc f3 aa fa f4 eb fd")
+            guest = bytes.fromhex("b8 13 00 cd 10 b8 00 a0 8e c0 31 ff b9 00 fa b0 04 fc f3 aa 30 e4 cd 16 3c 61 75 f8 b8 00 a0 8e c0 31 ff b9 00 fa b0 02 fc f3 aa fa f4 eb fd")
             disk.write_bytes(guest.ljust(510,b"\x00")+b"\x55\xaa")
             sock = root / "qmp"
             frame = root / "frame.ppm"
@@ -57,6 +57,18 @@ class GuestDisplayTest(unittest.TestCase):
                             if matched: break
                             time.sleep(.2)
                         self.assertTrue(matched,"Guest VGA red framebuffer not observed")
+                        command("send-key",{"keys":[{"type":"qcode","data":"a"}]})
+                        deadline=time.monotonic()+10
+                        changed=False
+                        while time.monotonic()<deadline:
+                            command("screendump",{"filename":str(frame)})
+                            with Image.open(frame) as im:
+                                pixel=im.convert("RGB").getpixel((im.width//2,im.height//2))
+                            if pixel[1]>100 and pixel[0]<30 and pixel[2]<30:
+                                changed=True
+                                break
+                            time.sleep(.2)
+                        self.assertTrue(changed,"Guest did not react to keyboard input")
                         # Send the actual captured frame through a local TCP connection.
                         encoded=io.BytesIO()
                         rgb.save(encoded,format="PNG")

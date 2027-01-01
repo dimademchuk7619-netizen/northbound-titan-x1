@@ -1,0 +1,37 @@
+name: TITAN LOCAL R03
+on:
+  push:
+    branches: [feature/titan-local-r03]
+    paths: ['local/**', '.github/workflows/titan-local-r03.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          $p='C:\My Games\Test.uproject'
+          foreach($script in './local/Titan60.ps1','./local/TitanLocal.ps1'){
+            $plain=@(& $script -Preview -Project $p)
+            $map=@(& $script -Preview -Project $p -Map /Game/Test)
+            if($plain.Count -ne 1 -or $plain[0] -cne ('"'+$p+'" -game')){throw 'Unexpected flags'}
+            if($map.Count -ne 1 -or $map[0] -cne ('"'+$p+'" /Game/Test -game')){throw 'Map flags'}
+            Write-Host "PASS original $script"
+          }
+          @('FrameTime,GameThread') + (@('10,4')*90) + (@('30,6')*10) + @('[Platform],Windows') | Set-Content a.csv
+          @('Events,FrameTime') + (@(',16')*100) | Set-Content b.csv
+          $r=@(./local/Titan60.ps1 -Csv a.csv,b.csv)
+          if($r[0].AllFramesWithin60Budget -or !$r[1].AllFramesWithin60Budget -or $r.Count -ne 2 -or $r[0].MeanFPS -ne 83.33 -or $r[0].P95ms -ne 30 -or $r[0].Within60Pct -ne 90 -or $r[1].OverBudget -ne 0){throw 'Metrics mismatch'}
+          foreach($v in '0','NaN','-1','abc'){
+            @('FrameTime,GameThread') + (@("$v,1")*100) | Set-Content bad.csv
+            $failed=$false
+            try { ./local/Titan60.ps1 -Csv bad.csv } catch { $failed=$true }
+            if(!$failed){throw 'Invalid data accepted'}
+          }
+          Write-Host 'PASS comparison preview and synthetic CSV checks'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TITAN-LOCAL-R03
+          path: local/*.ps1

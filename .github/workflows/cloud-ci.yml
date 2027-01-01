@@ -44,3 +44,6 @@ jobs:
           name: cloud-benchmark
           path: cloud-benchmark.json
           retention-days: 3
+
+      - name: R03 cluster registry tests
+        run: python cloud/cluster_r03/test_registry.py

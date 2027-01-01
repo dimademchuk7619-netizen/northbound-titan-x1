@@ -47,3 +47,8 @@ jobs:
 
       - name: R03 cluster registry tests
         run: python -m unittest discover -s cloud/cluster_r03 -p 'test_*.py'
+
+      - name: R03 actual Linux node probe
+        run: |
+          python cloud/cluster_r03/node_agent.py | tee node-resources.json
+          python -c 'import json; d=json.load(open("node-resources.json")); assert d["cpu"] >= 0 and d["ram_mib"] >= 0 and d["gpu_mib"] == 0 and not d["gpu_verified"]'

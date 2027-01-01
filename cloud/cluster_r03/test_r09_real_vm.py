@@ -18,9 +18,9 @@ class RealVMTest(unittest.TestCase):
             disk.write_bytes(guest.ljust(510, b"\x00") + b"\x55\xaa")
             result = subprocess.run([qemu, "-accel", "tcg", "-m", "64",
                 "-display", "none", "-serial", "none", "-monitor", "none",
-                "-nic", "none", "-no-reboot", "-debugcon", "stdio",
+                "-nic", "none", "-boot", "order=c", "-no-reboot", "-debugcon", "stdio",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-                "-drive", f"file={disk},format=raw,if=ide,readonly=on"],
+                "-drive", f"file={disk},format=raw,if=ide"],
                 capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 33, result.stderr)
             self.assertIn(b"TITAN", result.stdout)

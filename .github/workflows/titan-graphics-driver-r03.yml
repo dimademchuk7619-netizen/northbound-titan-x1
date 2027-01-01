@@ -1,0 +1,61 @@
+name: TITAN Graphics Driver R03
+on:
+  push:
+    branches: [feature/titan-graphics-driver-r01]
+    paths: ['graphics/titan_driver/memory_core.py', '.github/workflows/titan-graphics-driver-r03.yml']
+permissions:
+  contents: read
+jobs:
+  memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test memory arena
+        run: |
+          PYTHONPATH=graphics/titan_driver python3 - <<'PY'
+          import unittest, random
+          from memory_core import MemoryCore
+          class Tests(unittest.TestCase):
+              def test_alignment(self):
+                  m=MemoryCore(4096); m.allocate(3)
+                  self.assertEqual(m.allocate(32,256)[1],256)
+              def test_budget(self):
+                  m=MemoryCore(64); m.allocate(64)
+                  with self.assertRaises(MemoryError): m.allocate(1)
+              def test_reuse(self):
+                  m=MemoryCore(64); h,o=m.allocate(64); m.release(h)
+                  self.assertEqual(m.allocate(64)[1],o)
+              def test_merge(self):
+                  m=MemoryCore(64); a,_=m.allocate(32,1); b,_=m.allocate(32,1)
+                  m.release(a); m.release(b); self.assertEqual(m.free,[(0,64)])
+              def test_double_free(self):
+                  m=MemoryCore(64); h,_=m.allocate(1); m.release(h)
+                  with self.assertRaises(KeyError): m.release(h)
+              def test_invalid(self):
+                  m=MemoryCore(64)
+                  for s,a in [(0,1),(1,3),(-1,1)]:
+                      with self.assertRaises(ValueError): m.allocate(s,a)
+              def test_peak(self):
+                  m=MemoryCore(64); h,_=m.allocate(32); m.release(h)
+                  self.assertEqual((m.used,m.peak),(0,32))
+              def test_stress(self):
+                  r=random.Random(42); m=MemoryCore(65536)
+                  for _ in range(5000):
+                      if m.live and r.random()<0.5: m.release(r.choice(list(m.live)))
+                      else:
+                          try:
+                              a=2**r.randrange(0,9); h,o=m.allocate(r.randrange(1,2048),a)
+                              self.assertEqual(o%a,0)
+                          except MemoryError: pass
+                      spans=sorted(m.free+list(m.live.values()))
+                      end=0
+                      for start,size in spans:
+                          self.assertEqual(start,end); end+=size
+                      self.assertEqual(end,m.budget)
+                  for h in list(m.live): m.release(h)
+                  self.assertEqual(m.free,[(0,m.budget)])
+          unittest.main(verbosity=2)
+          PY
+      - name: Scope
+        run: echo 'Reference offset allocator only; no physical VRAM allocation or FPS claims.'

@@ -77,7 +77,7 @@ jobs:
         working-directory: cloud/cluster_r03
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf swtpm
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm
           TITAN_REAL_VM=1 python -m unittest -v test_r09_real_vm test_r09_guest_display test_r09_persistent_storage test_r10_windows_readiness test_r11_uefi
       - name: R09.3 real Linux guest boot
         working-directory: cloud/cluster_r03

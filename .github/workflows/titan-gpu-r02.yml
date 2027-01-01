@@ -1,0 +1,49 @@
+name: TITAN GPU R02
+on:
+  push:
+    branches: [feature/titan-gpu-r01]
+    paths: ['.github/workflows/titan-gpu-r02.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install rendering benchmark
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y vulkan-tools mesa-vulkan-drivers xvfb xauth
+      - name: Record device
+        run: |
+          mkdir -p evidence
+          vulkaninfo --summary > evidence/device.txt 2>&1
+          cat evidence/device.txt
+      - name: Render Vulkan frames
+        run: |
+          set -o pipefail
+          for size in 256 512 1024; do
+            /usr/bin/time -p xvfb-run -a -s "-screen 0 1280x1280x24" timeout 90s vkcube --c 120 --width "$size" --height "$size" 2>&1 | tee "evidence/render-${size}.txt"
+          done
+      - name: Hardware readiness report
+        run: |
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          s=Path('evidence/device.txt').read_text()
+          hardware=bool(re.search(r'deviceType\s*=\s*(?:VK_)?PHYSICAL_DEVICE_TYPE_(?:DISCRETE|INTEGRATED)_GPU',s))
+          report={'hardware_gpu_candidate':hardware,'windows_gpu_validated':False,'aaa_ready':False,'benchmarks':[]}
+          for size in (256,512,1024):
+              t=Path(f'evidence/render-{size}.txt').read_text()
+              m=re.search(r'^real\s+([0-9.]+)',t,re.M)
+              assert m and float(m[1])>0
+              report['benchmarks'].append({'requested_width':size,'requested_height':size,'requested_frames':120,'wall_seconds':float(m[1]),'requested_frames_per_wall_second':120/float(m[1])})
+          print(json.dumps(report,indent=2))
+          Path('evidence/report.json').write_text(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: titan-gpu-r02-evidence
+          path: evidence/

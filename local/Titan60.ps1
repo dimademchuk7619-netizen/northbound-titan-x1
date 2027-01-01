@@ -10,23 +10,24 @@ param(
 $ErrorActionPreference='Stop'
 function Measure-TitanCapture([string]$Path,[string]$Label) {
  $lines=Get-Content -LiteralPath $Path
- $header=-1
+ $peak=0.0; $peakFrame=0; $elapsed=0.0; $peakAt=0.0
+ $streak=0; $longest=0; $hitches=0
  $values=New-Object 'System.Collections.Generic.List[double]'
- foreach($line in $lines) {
-   if(!$line.Trim() -or $line.TrimStart().StartsWith('[')){continue}
-   if($header -eq -1){
-     $names=@($line.Split(',') | ForEach-Object {$_.Trim().Trim('"')})
-     $header=[array]::IndexOf($names,'FrameTime')
-     if($header -lt 0){throw "Missing FrameTime (ms) in $Path"}
-     continue
-   }
-   if($line -match '^\s*"?Events"?,' -or $line -match '^\s*"?FrameTime"?,'){continue}
-   $fields=$line.Split(',')
-   if($fields.Count -le $header){throw 'Short CSV row'}
-   $raw=$fields[$header].Trim().Trim('"')
+ $rows=$lines | Where-Object { $_.Trim() -and !$_.TrimStart().StartsWith('[') } | ConvertFrom-Csv
+ foreach($entry in $rows) {
+   $raw=([string]$entry.FrameTime).Trim()
    if($raw -eq 'FrameTime'){continue}
    $ms=[double]::Parse($raw,[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture)
    if(!($ms -gt 0) -or [double]::IsInfinity($ms)){throw 'Invalid frame duration'}
+   if($ms -gt $peak){
+     $peak=$ms; $peakFrame=$values.Count+1; $peakAt=$elapsed
+   }
+   if($ms -gt (1000.0/60)){
+     $streak++
+     if($streak -gt $longest){$longest=$streak}
+   }else{$streak=0}
+   if($ms -ge 50){$hitches++}
+   $elapsed+=$ms
    $values.Add($ms)
  }
  $n=$values.Count
@@ -41,6 +42,9 @@ function Measure-TitanCapture([string]$Path,[string]$Label) {
   P99ms=$values[[int][math]::Ceiling(.99*$n)-1]
   AllFramesWithin60Budget=($within -eq $n)
   Within60Pct=[math]::Round(100*$within/$n,2)
+  WorstFrame=$peakFrame; WorstMs=$peak
+  WorstStartSec=[math]::Round($peakAt/1000,4)
+  LongestOverBudgetFrames=$longest; FramesAtLeast50ms=$hitches
   OverBudget=$n-$within; Source=$Path
  }
 }
@@ -53,7 +57,7 @@ if(!$Preview){
  $Project=(Get-Item -LiteralPath $Project).FullName
  $folder=Join-Path (Split-Path $Project) 'Saved\Profiling\CSV'
  $report=Join-Path $env:LOCALAPPDATA ("Titan60-"+[guid]::NewGuid().ToString('N')+'.csv')
- Write-Host "Comparison: $report"
+ Write-Host "Frame report: $report"
 }
 foreach($mode in 'Original'){
  $argsMap=@{Project=$Project;Map=$Map;Editor=$Editor}

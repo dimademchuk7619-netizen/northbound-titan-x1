@@ -47,6 +47,9 @@ class GuestDisplayTest(unittest.TestCase):
                                 if "error" in response: raise RuntimeError(response)
                                 if "return" in response: return response["return"]
                         command("qmp_capabilities")
+                        mice=command("query-mice")
+                        self.assertTrue(mice,"No virtual pointer device")
+                        command("input-send-event",{"events":[{"type":"rel","data":{"axis":"x","value":12}},{"type":"rel","data":{"axis":"y","value":8}},{"type":"btn","data":{"down":True,"button":"left"}},{"type":"btn","data":{"down":False,"button":"left"}}]})
                         matched=False
                         while time.monotonic()<deadline:
                             command("screendump",{"filename":str(frame)})

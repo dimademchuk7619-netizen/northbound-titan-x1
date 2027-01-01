@@ -69,11 +69,15 @@ class GuestDisplayTest(unittest.TestCase):
                             with socket.create_connection(listener.getsockname(),timeout=3) as client:
                                 with listener.accept()[0] as server:
                                     server.settimeout(3)
-                                    server.sendall(struct.pack("!I",len(payload))+payload)
+                                    for sequence in range(3):
+                                        server.sendall(struct.pack("!II",sequence,len(payload))+payload)
                                     with client.makefile("rb") as wire:
-                                        size=struct.unpack("!I",wire.read(4))[0]
-                                        self.assertEqual(size,len(payload))
-                                        received=wire.read(size)
+                                        for expected in range(3):
+                                            sequence,size=struct.unpack("!II",wire.read(8))
+                                            self.assertEqual(sequence,expected)
+                                            self.assertEqual(size,len(payload))
+                                            received=wire.read(size)
+                                            self.assertEqual(received,payload)
                                     self.assertEqual(received,payload)
                                     with Image.open(io.BytesIO(received)) as decoded:
                                         self.assertEqual(decoded.size,rgb.size)

@@ -63,3 +63,13 @@ jobs:
           name: titan-performance
           path: cloud/cluster_r03/titan-performance.json
           retention-days: 3
+      - name: R08.9 actual hardware readiness
+        working-directory: cloud/cluster_r03
+        run: |
+          python hardware_intelligence.py > titan-hardware.json
+          cat titan-hardware.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titan-hardware
+          path: cloud/cluster_r03/titan-hardware.json
+          retention-days: 3

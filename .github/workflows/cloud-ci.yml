@@ -73,3 +73,9 @@ jobs:
           name: titan-hardware
           path: cloud/cluster_r03/titan-hardware.json
           retention-days: 3
+      - name: R09.1 real guest execution
+        working-directory: cloud/cluster_r03
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          TITAN_REAL_VM=1 python -m unittest -v test_r09_real_vm

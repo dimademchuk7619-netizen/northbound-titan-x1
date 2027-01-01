@@ -1,0 +1,42 @@
+name: TITAN Windows ISO integration
+on:
+  workflow_dispatch:
+    inputs:
+      iso_url:
+        description: Official Microsoft HTTPS ISO download URL
+        required: true
+      sha256:
+        description: Official SHA256 checksum
+        required: true
+permissions:
+  contents: read
+jobs:
+  windows-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm
+      - name: Fetch and verify official media
+        env:
+          ISO_URL: ${{ inputs.iso_url }}
+          ISO_SHA: ${{ inputs.sha256 }}
+        run: |
+          python - <<'PY'
+          import os,re,urllib.parse
+          u=urllib.parse.urlsplit(os.environ["ISO_URL"])
+          assert u.scheme=="https" and u.hostname and (u.hostname=="microsoft.com" or u.hostname.endswith(".microsoft.com")) and not u.username and not u.password
+          assert re.fullmatch(r"[a-fA-F0-9]{64}",os.environ["ISO_SHA"])
+          PY
+          curl --fail --proto '=https' --max-time 900 --max-filesize 12000000000 --output "$RUNNER_TEMP/windows.iso" "$ISO_URL"
+          printf '%s  %s\n' "$ISO_SHA" "$RUNNER_TEMP/windows.iso" | sha256sum -c -
+      - name: Real Windows media integration
+        working-directory: cloud/cluster_r03
+        env:
+          TITAN_REAL_VM: '1'
+          TITAN_WINDOWS_ISO: ${{ runner.temp }}/windows.iso
+          TITAN_WINDOWS_ISO_SHA256: ${{ inputs.sha256 }}
+        run: python -m unittest -v test_r11_uefi.UefiBootTest.test_windows_install_media

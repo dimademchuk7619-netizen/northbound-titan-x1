@@ -1,0 +1,21 @@
+name: TITAN Graphics Driver R02
+on:
+  push:
+    branches: [feature/titan-graphics-driver-r01]
+    paths: ['graphics/titan_driver/vulkan_probe.c', '.github/workflows/titan-graphics-driver-r02.yml']
+permissions:
+  contents: read
+jobs:
+  vulkan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vulkan SDK dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers
+      - name: Compile native backend
+        run: cc -std=c11 -Wall -Wextra -Werror graphics/titan_driver/vulkan_probe.c -lvulkan -o /tmp/titan-vulkan
+      - name: Verify command execution and memory readback
+        run: timeout 60s /tmp/titan-vulkan

@@ -63,7 +63,8 @@ module titan_sunset(input wire [5:0] x, input wire [4:0] y,
                     output reg [23:0] rgb);
  integer dx,dy,left,right;
  reg [7:0] r,g,b;
- always @* begin
+ // Evaluate even when the initial pixel coordinates stay at zero.
+ always_comb begin
    dx = x; dx = dx-39;
    dy = y; dy = dy-13;
    left = x; left = left-12;
@@ -78,7 +79,7 @@ module titan_sunset(input wire [5:0] x, input wire [4:0] y,
    if(y>=21) begin
      r=84-5*(y-21); g=61-3*(y-21); b=140-6*(y-21);
      rgb={r,g,b};
-     if(dx*dx<=9+(y-21)*3 && y[0] && (x+y)%4!=0)
+     if(dx*dx<=9+(y-21)*3 && (y%2==1) && (x+y)%4!=0)
        rgb=24'hffb875;
    end
  end

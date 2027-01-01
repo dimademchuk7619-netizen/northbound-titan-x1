@@ -1,0 +1,68 @@
+# Windows PowerShell 5.1. Compare fresh Unreal CSV Profiler captures.
+[CmdletBinding(DefaultParameterSetName='Run')]
+param(
+ [Parameter(ParameterSetName='Run',Mandatory)][string]$Project,
+ [Parameter(ParameterSetName='Run')][string]$Map,
+ [Parameter(ParameterSetName='Run')][string]$Editor='C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe',
+ [Parameter(ParameterSetName='Analyze',Mandatory)][string[]]$Csv,
+ [Parameter(ParameterSetName='Run')][switch]$Preview
+)
+$ErrorActionPreference='Stop'
+function Measure-TitanCapture([string]$Path,[string]$Label) {
+ $lines=Get-Content -LiteralPath $Path
+ $header=-1
+ $values=New-Object 'System.Collections.Generic.List[double]'
+ foreach($line in $lines) {
+   if(!$line.Trim() -or $line.TrimStart().StartsWith('[')){continue}
+   if($header -eq -1){
+     $names=@($line.Split(',') | ForEach-Object {$_.Trim().Trim('"')})
+     $header=[array]::IndexOf($names,'FrameTime')
+     if($header -lt 0){throw "Missing FrameTime (ms) in $Path"}
+     continue
+   }
+   if($line -match '^\s*"?Events"?,' -or $line -match '^\s*"?FrameTime"?,'){continue}
+   $fields=$line.Split(',')
+   if($fields.Count -le $header){throw 'Short CSV row'}
+   $raw=$fields[$header].Trim().Trim('"')
+   if($raw -eq 'FrameTime'){continue}
+   $ms=[double]::Parse($raw,[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture)
+   if(!($ms -gt 0) -or [double]::IsInfinity($ms)){throw 'Invalid frame duration'}
+   $values.Add($ms)
+ }
+ $n=$values.Count
+ if($n -lt 60){throw 'Capture at least 60 frames'}
+ $values.Sort()
+ $sum=($values | Measure-Object -Sum).Sum
+ $within=@($values | Where-Object {$_ -le (1000.0/60)}).Count
+ [pscustomobject]@{
+  Profile=$Label; Frames=$n; Seconds=[math]::Round($sum/1000,2)
+  MeanFPS=[math]::Round(1000*$n/$sum,2)
+  P95ms=$values[[int][math]::Ceiling(.95*$n)-1]
+  P99ms=$values[[int][math]::Ceiling(.99*$n)-1]
+  Within60Pct=[math]::Round(100*$within/$n,2)
+  OverBudget=$n-$within; Source=$Path
+ }
+}
+if($Csv){
+ foreach($file in $Csv){ Measure-TitanCapture $file ([IO.Path]::GetFileNameWithoutExtension($file)) }
+ return
+}
+$launcher=Join-Path $PSScriptRoot 'TitanLocal.ps1'
+if(!$Preview){
+ $Project=(Get-Item -LiteralPath $Project).FullName
+ $folder=Join-Path (Split-Path $Project) 'Saved\Profiling\CSV'
+ $report=Join-Path $env:LOCALAPPDATA ("Titan60-"+[guid]::NewGuid().ToString('N')+'.csv')
+ Write-Host "Comparison: $report"
+}
+foreach($mode in 'Quality','Balanced','Large'){
+ $argsMap=@{Project=$Project;Map=$Map;Preset=$mode;Editor=$Editor}
+ if($Preview){ & $launcher @argsMap -Preview; continue }
+ $old=@(Get-ChildItem -LiteralPath $folder -Filter '*.csv' -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+ Write-Host "$mode - warm up, run csvprofile start, repeat the route, run csvprofile stop, wait for save, then exit."
+ & $launcher @argsMap -Launch
+ $new=@(Get-ChildItem -LiteralPath $folder -Filter '*.csv' -File | Where-Object {$_.FullName -notin $old})
+ if($new.Count -ne 1){throw "Expected exactly one new capture in $folder. Use -Csv to analyze files manually."}
+ $row=Measure-TitanCapture $new[0].FullName $mode
+ $row | Export-Csv -LiteralPath $report -NoTypeInformation -Append
+ $row | Format-List
+}

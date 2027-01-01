@@ -1,0 +1,64 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="NORTHBOUND  /  TITAN X1" Width="1020" Height="685" MinWidth="780" MinHeight="570" WindowStartupLocation="CenterScreen" Background="#0C1019" Foreground="#F5F7FF" FontFamily="Segoe UI" FontSize="14">
+<Window.Resources>
+ <Style TargetType="Button">
+  <Setter Property="Background" Value="#263246"/><Setter Property="Foreground" Value="White"/>
+  <Setter Property="Padding" Value="18,11"/><Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".8"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="ListBoxItem">
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+   <Border Name="tile" CornerRadius="8" Padding="12" Margin="0,3" Background="#171F30">
+    <TextBlock Text="{Binding}" Foreground="#E8EEFF" TextTrimming="CharacterEllipsis"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tile" Property="Background" Value="#263650"/></Trigger>
+    <Trigger Property="IsSelected" Value="True"><Setter TargetName="tile" Property="Background" Value="#225558"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+</Window.Resources>
+<Grid Margin="28">
+ <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+ <DockPanel Margin="0,0,0,22">
+  <Button Name="Add" DockPanel.Dock="Right" Background="#68F1CB" Foreground="#092723" FontWeight="SemiBold">＋ Додати .exe</Button>
+  <StackPanel><TextBlock Foreground="#68F1CB" FontSize="12" FontWeight="Bold">◢   NORTHBOUND</TextBlock>
+  <TextBlock FontWeight="Bold" FontSize="25">TITAN X1   <Run Foreground="#91A3BF" FontSize="14">LAUNCHER  /  R01</Run></TextBlock></StackPanel>
+ </DockPanel>
+ <Grid Grid.Row="1">
+ <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
+ <DockPanel Margin="0,0,20,0">
+  <TextBlock DockPanel.Dock="Top" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,10">Бібліотека</TextBlock>
+  <ListBox Name="Library" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"/>
+ </DockPanel>
+ <Border Grid.Column="1" CornerRadius="16" Padding="24">
+  <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1C3944"/><GradientStop Color="#192139" Offset=".72"/><GradientStop Color="#272143" Offset="1"/></LinearGradientBrush></Border.Background>
+  <DockPanel>
+   <TextBlock DockPanel.Dock="Top" Foreground="#89F4D6" FontWeight="SemiBold">●   ЛОКАЛЬНИЙ ЗАПУСК</TextBlock>
+   <StackPanel DockPanel.Dock="Bottom">
+    <TextBlock Margin="0,0,0,12" Foreground="#C0CDE2" TextWrapping="Wrap">Без зміни налаштувань графіки</TextBlock>
+    <WrapPanel><Button Name="Play" Background="#68F1CB" Foreground="#092723" FontWeight="Bold" Margin="0,0,10,5">▶   Запустити</Button><Button Name="Remove" Margin="0,0,0,5">Прибрати зі списку</Button></WrapPanel>
+   </StackPanel>
+   <StackPanel Name="Details" VerticalAlignment="Center">
+    <TextBlock Name="TitleText" FontSize="26" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Name="Location" Foreground="#BDCCE3" Margin="0,10,0,10" TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis"/>
+   </StackPanel>
+  </DockPanel>
+ </Border>
+ </Grid>
+ <Border Grid.Row="2" Padding="18,14" Background="#151C2A" CornerRadius="12" Margin="0,20,0,12">
+ <StackPanel>
+  <TextBlock Name="Cpu" TextTrimming="CharacterEllipsis">CPU  ·  …</TextBlock>
+  <TextBlock Name="Gpu" Margin="0,6" TextTrimming="CharacterEllipsis">GPU  ·  …</TextBlock>
+  <TextBlock Name="Ram">RAM  ·  …</TextBlock>
+  <ProgressBar Name="Usage" Height="5" Margin="0,9,0,0" Foreground="#68F1CB" Background="#344158" BorderThickness="0"/>
+ </StackPanel></Border>
+ <TextBlock Grid.Row="3" Name="Status" Foreground="#A1B3CE" TextTrimming="CharacterEllipsis"/>
+</Grid></Window>

@@ -1,0 +1,136 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RayCore R03 • NORTHBOUND</title>
+<style>
+body{margin:4vh auto;max-width:680px;padding:0 16px;background:#091319;color:#ecf5fa;font:15px/1.5 system-ui}small,b{color:#70edcd;letter-spacing:2px}h1{margin:5px 0;font-size:34px}p{color:#adbdcc;margin:8px 0}canvas{width:100%;display:block;border-radius:14px;background:#162732}canvas[hidden]{display:none}progress{width:100%;accent-color:#70edcd}button{padding:13px 20px;font:bold 16px system-ui;border:none;border-radius:10px;background:#70edcd;color:#091319}button+button{background:#324756;color:white}button:disabled{opacity:.42}table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right;font-size:clamp(12px,3.55vw,16px)}td,th{padding:9px 2px;border-bottom:1px solid #263541}td:first-child,th:first-child{text-align:left}th{color:#adbdcc}output{display:block;color:#70edcd;margin:10px 0;overflow-wrap:anywhere}
+</style>
+<small>NORTHBOUND / TITAN X1</small><h1>RayCore R03</h1>
+<p>4 режими · по 4 секунди + прогрів</p>
+<canvas id="live" width="640" height="480"></canvas><canvas id="still" hidden></canvas>
+<progress max="16" value="0"></progress>
+<output>Готово до тесту WebGPU</output>
+<button id="go">Запустити</button> <button id="stop" disabled>Стоп</button>
+<table><thead><tr><th>Режим</th><th>FPS</th><th>P95 мс</th><th>&gt;25 мс</th><th>Кадри</th></tr></thead><tbody></tbody></table>
+<p>Режим показує висоту кадру, кількість відбиттів і вибірок на піксель. A і B — 640×480, C і D — 1280×720 з ширшим полем огляду.</p>
+<p>P95 — інтервал, у який вкладаються 95% кадрів. Вимірювання охоплює браузер та очікування черги WebGPU. Залишай вкладку відкритою.</p>
+<script type="module">
+const shader=`@group(0) @binding(0) var<uniform> clock:vec4f;
+override bounces:u32=1u;
+override quality:bool=false;
+fn visibility(p:vec3f,l:vec3f)->f32{
+var centers=array<vec3f,3>(vec3f(-1.65,0.65,0),vec3f(0,0.8,-0.5),vec3f(1.3,0.55,0.2));var radii=array<f32,3>(0.65,0.8,0.55);
+var v=1.;
+for(var j=0u;j<3u;j++){
+ let delta=centers[j]-p;
+ let along=dot(delta,l);
+ if(along>0.){
+ let gap=length(delta-along*l)-radii[j];
+ let w=max(0.001,along*0.095);
+ v=min(v,smoothstep(-w,w,gap));
+ }
+}
+return 0.15+0.85*v;
+}
+struct Hit{t:f32,n:vec3f,col:vec3f,metal:f32}; fn trace(ro:vec3f,rd:vec3f)->Hit{var h=Hit(1000.,vec3f(0,1,0),vec3f(0),0.);var centers=array<vec3f,3>(vec3f(-1.65,0.65,0),vec3f(0,0.8,-0.5),vec3f(1.3,0.55,0.2));var radii=array<f32,3>(0.65,0.8,0.55);var colors=array<vec3f,3>(vec3f(0.8,0.15,0.07),vec3f(0.75,0.8,0.9),vec3f(0.08,0.45,0.8));for(var i=0u;i<3u;i++){let oc=ro-centers[i];let b=dot(oc,rd);let disc=b*b-dot(oc,oc)+radii[i]*radii[i];if(disc>=0.){let root=sqrt(disc);let near=-b-root;let far=-b+root;let t=select(far,near,near>0.001);if(t>0.001 && t<h.t){h=Hit(t,normalize(ro+rd*t-centers[i]),colors[i],select(0.15,0.85,i==1u));}}}if(abs(rd.y)>0.0001){let t=-ro.y/rd.y;if(t>0.001 && t<h.t){let p=ro+rd*t;let checker=f32((i32(floor(p.x))+i32(floor(p.z))) & 1);let fade=smoothstep(8.,24.,length(p.xz));let v=mix(0.60-0.35*checker,0.425,fade);h=Hit(t,vec3f(0,select(-1.,1.,rd.y<0.),0),vec3f(v),0.2);}}return h;} fn shade(ro:vec3f,rd:vec3f,h:Hit)->vec3f{if(h.t>=1000.){return mix(vec3f(0.12,0.18,0.28),vec3f(0.5,0.7,0.95),clamp(rd.y+0.3,0.,1.));}let p=ro+rd*h.t;let l=normalize(vec3f(-0.4+0.7*clock.x,1.,0.5));
+let vis=visibility(p+h.n*0.003,l);
+return h.col*(0.12+max(dot(h.n,l),0.)*vis*1.6);} @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(p[i],0,1);} fn sampleScene(pos:vec2f)->vec3f{let uv=(pos.xy-clock.yz*0.5)/(clock.z*0.5);var ro=vec3f(clock.w,2.1,5.);var rd=normalize(vec3f(uv.x-0.32*ro.x,-uv.y-0.42,-1.7));
+ var energy=1.0;
+ var color=vec3f(0.);
+ for(var bounce=0u;bounce<=bounces;bounce++){
+   let hit=trace(ro,rd);
+   let direct=shade(ro,rd,hit);
+   if(hit.t>=1000. || bounce==bounces){color+=energy*direct;break;}
+   color+=energy*(1.-hit.metal)*direct;
+   energy*=hit.metal;
+   ro=ro+rd*hit.t+hit.n*0.003;
+   rd=reflect(rd,hit.n);
+ }
+ return color;
+}
+@fragment fn fs(@builtin(position) pos:vec4f)->@location(0) vec4f{
+ var col=vec3f(0.);
+ if(quality){
+   let a=vec2f(0.125,0.375);
+   let b=vec2f(-0.375,0.125);
+   col=0.25*(sampleScene(pos.xy+a)+sampleScene(pos.xy-a)+sampleScene(pos.xy+b)+sampleScene(pos.xy-b));
+ }else{
+   let a=vec2f(0.25);
+   col=0.5*(sampleScene(pos.xy+a)+sampleScene(pos.xy-a));
+ }
+ return vec4f(pow(col/(vec3f(1.)+col),vec3f(1./2.2)),1.);
+}`
+const modes=[[640,480,1,2],[640,480,2,2],[1280,720,2,2],[1280,720,2,4]]
+function stats(dt){
+ if(dt.length<2||dt.some(x=>!Number.isFinite(x)||x<=0))throw Error('Недостатньо коректних кадрів')
+ const sorted=[...dt].sort((a,b)=>a-b)
+ return [(1000*dt.length/dt.reduce((a,b)=>a+b,0)).toFixed(2),sorted[Math.ceil(dt.length*.95)-1].toFixed(2),(100*dt.filter(x=>x>25).length/dt.length).toFixed(1)+'%',dt.length]
+}
+const $=q=>document.querySelector(q),go=$('#go'),stop=$('#stop'),live=$('#live'),still=$('#still'),out=$('output'),bar=$('progress')
+function reset(){
+ $('tbody').innerHTML=modes.map(([,h,r,s],i)=>'<tr><td><b>'+('ABCD'[i])+'</b> '+h+' · '+r+' · '+s+'×</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>').join('')
+}
+reset()
+go.onclick=async()=>{
+ reset();go.disabled=true;stop.disabled=false;bar.value=0;live.hidden=false;still.hidden=true
+ let d,ctx,u,issue='',cancel=false
+ const halt=()=>cancel=true
+ stop.onclick=halt
+ document.addEventListener('visibilitychange',halt)
+ function check(){if(issue||cancel||document.hidden)throw Error(issue||'Тест зупинено')}
+ try{
+ out.textContent='Підготовка WebGPU…'
+ const adapter=await navigator.gpu?.requestAdapter()
+ if(!adapter)throw Error('WebGPU недоступний')
+ d=await adapter.requestDevice()
+ d.lost.then(()=>issue='Втрачено пристрій')
+ d.addEventListener('uncapturederror',e=>issue=e.error.message)
+ ctx=live.getContext('webgpu')
+ const format=navigator.gpu.getPreferredCanvasFormat()
+ const module=d.createShaderModule({code:shader})
+ const errors=(await module.getCompilationInfo()).messages.filter(m=>m.type==='error')
+ if(errors.length)throw Error(errors.map(m=>m.lineNum+' '+m.message).join(' / '))
+ u=d.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
+ const data=new Float32Array(4)
+ for(const [i,[w,h,r,s]] of modes.entries()){
+ check()
+ const label='ABCD'[i]+' · '+w+'×'+h
+ out.textContent=label+' · Прогрів…'
+ live.width=w;live.height=h
+ d.pushErrorScope('validation')
+ ctx.configure({device:d,format})
+ const pipeline=await d.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vs'},fragment:{module,entryPoint:'fs',constants:{bounces:r,quality:s===4?1:0},targets:[{format}]}})
+ const group=d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:u}}]})
+ data[1]=w;data[2]=h
+ async function draw(t,save=false){
+ check()
+ data[0]=Math.sin(t);data[3]=0.42*Math.sin(t*.8)
+ d.queue.writeBuffer(u,0,data)
+ const e=d.createCommandEncoder()
+ const pass=e.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]})
+ pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end()
+ d.queue.submit([e.finish()])
+ if(save){still.width=w;still.height=h;still.getContext('2d').drawImage(live,0,0)}
+ await d.queue.onSubmittedWorkDone()
+ check()
+ }
+ for(let j=0;j<4;j++){await new Promise(requestAnimationFrame);await draw(0)}
+ const dt=[],start=performance.now()
+ let last=start
+ while(last-start<4000){
+ await new Promise(requestAnimationFrame)
+ await draw((performance.now()-start)/1000)
+ const now=performance.now()
+ dt.push(now-last);last=now
+ if(dt.length%12===1){bar.value=i*4+(now-start)/1000;out.textContent=label+' · '+dt.length+' кадрів'}
+ }
+ if(i===3)await draw(4,true)
+ const error=await d.popErrorScope()
+ if(error)throw error
+ check()
+ stats(dt).forEach((value,k)=>$('tbody').rows[i].cells[k+1].textContent=value)
+ bar.value=(i+1)*4
+ }
+ still.hidden=false;live.hidden=true
+ out.textContent='PASS (API) · 4/4 режими'
+ }catch(e){out.textContent=cancel?'Зупинено':'FAIL · '+e.message}
+ finally{document.removeEventListener('visibilitychange',halt);u?.destroy();ctx?.unconfigure();d?.destroy();go.disabled=false;stop.disabled=true}
+}
+</script></html>

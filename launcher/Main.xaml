@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="NORTHBOUND  /  TITAN X1" Width="1020" Height="685" MinWidth="780" MinHeight="570" WindowStartupLocation="CenterScreen" Background="#0C1019" Foreground="#F5F7FF" FontFamily="Segoe UI" FontSize="14">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="NORTHBOUND  /  TITAN X1" Width="1020" Height="685" MinWidth="780" MinHeight="660" WindowStartupLocation="CenterScreen" Background="#0C1019" Foreground="#F5F7FF" FontFamily="Segoe UI" FontSize="14">
 <Window.Resources>
  <Style TargetType="Button">
   <Setter Property="Background" Value="#263246"/><Setter Property="Foreground" Value="White"/>
@@ -29,8 +29,11 @@
  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
  <DockPanel Margin="0,0,0,22">
   <Button Name="Add" DockPanel.Dock="Right" Background="#68F1CB" Foreground="#092723" FontWeight="SemiBold">＋ Додати .exe</Button>
+  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,8,0">
+   <Button Name="Scan">Steam / Epic</Button><Button Name="Report" Margin="8,0">FPS · CSV</Button><Button Name="Stream">Телефон</Button>
+  </StackPanel>
   <StackPanel><TextBlock Foreground="#68F1CB" FontSize="12" FontWeight="Bold">◢   NORTHBOUND</TextBlock>
-  <TextBlock FontWeight="Bold" FontSize="25">TITAN X1   <Run Foreground="#91A3BF" FontSize="14">LAUNCHER  /  R01</Run></TextBlock></StackPanel>
+  <TextBlock FontWeight="Bold" FontSize="25">TITAN X1   <Run Foreground="#91A3BF" FontSize="14">LAUNCHER  /  R02</Run></TextBlock></StackPanel>
  </DockPanel>
  <Grid Grid.Row="1">
  <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
@@ -44,9 +47,10 @@
    <TextBlock DockPanel.Dock="Top" Foreground="#89F4D6" FontWeight="SemiBold">●   ЛОКАЛЬНИЙ ЗАПУСК</TextBlock>
    <StackPanel DockPanel.Dock="Bottom">
     <TextBlock Margin="0,0,0,12" Foreground="#C0CDE2" TextWrapping="Wrap">Без зміни налаштувань графіки</TextBlock>
-    <WrapPanel><Button Name="Play" Background="#68F1CB" Foreground="#092723" FontWeight="Bold" Margin="0,0,10,5">▶   Запустити</Button><Button Name="Remove" Margin="0,0,0,5">Прибрати зі списку</Button></WrapPanel>
+    <WrapPanel><Button Name="Art" Margin="0,0,8,5">Обкладинка</Button><Button Name="Play" Background="#68F1CB" Foreground="#092723" FontWeight="Bold" Margin="0,0,10,5">▶   Запустити</Button><Button Name="Remove" Margin="0,0,0,5">Прибрати зі списку</Button></WrapPanel>
    </StackPanel>
    <StackPanel Name="Details" VerticalAlignment="Center">
+    <Image Name="Cover" MaxHeight="76" HorizontalAlignment="Left" Stretch="Uniform"/>
     <TextBlock Name="TitleText" FontSize="26" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
     <TextBlock Name="Location" Foreground="#BDCCE3" Margin="0,10,0,10" TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis"/>
    </StackPanel>

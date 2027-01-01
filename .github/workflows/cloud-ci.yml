@@ -79,3 +79,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86
           TITAN_REAL_VM=1 python -m unittest -v test_r09_real_vm test_r09_guest_display
+      - name: R09.3 real Linux guest boot
+        working-directory: cloud/cluster_r03
+        run: |
+          sudo apt-get install -y --no-install-recommends cpio
+          kernel="/boot/vmlinuz-$(uname -r)"
+          sudo test -f "$kernel"
+          sudo cp "$kernel" "$RUNNER_TEMP/titan-vmlinuz"
+          sudo chmod 644 "$RUNNER_TEMP/titan-vmlinuz"
+          TITAN_LINUX_KERNEL="$RUNNER_TEMP/titan-vmlinuz" python -m unittest -v test_r09_linux_boot

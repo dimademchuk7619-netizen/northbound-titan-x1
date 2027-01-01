@@ -1,0 +1,44 @@
+name: TITAN Launcher R01
+on:
+  push:
+    branches: [feature/titan-launcher-r01]
+    paths: ['launcher/**','.github/workflows/titan-launcher-r01.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: launcher
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build WPF
+        run: |
+          $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
+          & "$fx\csc.exe" /nologo /target:winexe /codepage:65001 /optimize /out:Titan.exe /resource:Main.xaml,Main.xaml "/lib:$fx\WPF" /r:PresentationCore.dll,WindowsBase.dll,PresentationFramework.dll,System.Xaml.dll,System.Management.dll Titan.cs
+          if($LASTEXITCODE){throw 'compile'}
+      - name: Test Windows UI and library
+        run: |
+          $p=Start-Process .\Titan.exe -ArgumentList '--test' -PassThru -Wait
+          if($p.ExitCode){Get-Content failure.txt;throw 'UI test'}
+          echo 'PASS WPF, duplicate, persistence, launch, removal, missing file'
+      - name: Build and verify user installer
+        run: |
+          $iscc='C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if(!(Test-Path $iscc)){choco install innosetup -y --no-progress}
+          & $iscc Setup.iss
+          if($LASTEXITCODE){throw 'installer'}
+          $target=Join-Path $env:RUNNER_TEMP 'TitanInstall'
+          $p=Start-Process .\out\TitanSetup.exe -ArgumentList "/VERYSILENT /NORESTART /DIR=`"$target`"" -Wait -PassThru
+          if($p.ExitCode -or (Get-FileHash "$target\Titan.exe").Hash -ne (Get-FileHash Titan.exe).Hash){throw 'install'}
+          Copy-Item Titan.exe out
+          Get-FileHash out\*.exe | ForEach-Object { $_.Hash+'  '+(Split-Path $_.Path -Leaf) } | Set-Content out\SHA256.txt
+          echo 'PASS installer'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TITAN-X1-Windows-R01
+          path: launcher/out/
+          if-no-files-found: error

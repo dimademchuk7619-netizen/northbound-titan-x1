@@ -1,0 +1,44 @@
+name: TITAN GPU R01
+on:
+  push:
+    branches: [feature/titan-gpu-r01]
+    paths: ['.github/workflows/titan-gpu-r01.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gpu-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install diagnostics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y vulkan-tools mesa-vulkan-drivers pciutils
+      - name: Discover physical devices
+        run: |
+          lspci -nn
+          if test -d /dev/dri; then ls -l /dev/dri; else echo NO_DRI_DEVICE; fi
+          if command -v nvidia-smi; then nvidia-smi || true; fi
+      - name: Vulkan enumeration
+        run: |
+          mkdir -p evidence
+          vulkaninfo --summary > evidence/vulkan-summary.txt 2>&1 || { cat evidence/vulkan-summary.txt; exit 1; }
+          cat evidence/vulkan-summary.txt
+          vulkaninfo > evidence/vulkan-full.txt 2>&1
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          s=Path('evidence/vulkan-summary.txt').read_text()
+          types=re.findall(r'deviceType\s*=\s*(\S+)',s)
+          names=re.findall(r'deviceName\s*=\s*(.+)',s)
+          report={'device_types':types,'device_names':names,'hardware_gpu_candidate':any(t in ('PHYSICAL_DEVICE_TYPE_DISCRETE_GPU','PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU','VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU','VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU') for t in types),'render_benchmark_validated':False,'windows_gpu_validated':False}
+          assert types and names, 'No Vulkan devices enumerated'
+          print(json.dumps(report,indent=2))
+          Path('evidence/report.json').write_text(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: titan-gpu-r01-evidence
+          path: evidence/

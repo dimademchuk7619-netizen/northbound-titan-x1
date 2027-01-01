@@ -1,4 +1,4 @@
-# Windows PowerShell 5.1. Compare fresh Unreal CSV Profiler captures.
+# Windows PowerShell 5.1. Measure original settings using Unreal CSV Profiler captures.
 [CmdletBinding(DefaultParameterSetName='Run')]
 param(
  [Parameter(ParameterSetName='Run',Mandatory)][string]$Project,
@@ -39,6 +39,7 @@ function Measure-TitanCapture([string]$Path,[string]$Label) {
   MeanFPS=[math]::Round(1000*$n/$sum,2)
   P95ms=$values[[int][math]::Ceiling(.95*$n)-1]
   P99ms=$values[[int][math]::Ceiling(.99*$n)-1]
+  AllFramesWithin60Budget=($within -eq $n)
   Within60Pct=[math]::Round(100*$within/$n,2)
   OverBudget=$n-$within; Source=$Path
  }
@@ -54,8 +55,8 @@ if(!$Preview){
  $report=Join-Path $env:LOCALAPPDATA ("Titan60-"+[guid]::NewGuid().ToString('N')+'.csv')
  Write-Host "Comparison: $report"
 }
-foreach($mode in 'Quality','Balanced','Large'){
- $argsMap=@{Project=$Project;Map=$Map;Preset=$mode;Editor=$Editor}
+foreach($mode in 'Original'){
+ $argsMap=@{Project=$Project;Map=$Map;Editor=$Editor}
  if($Preview){ & $launcher @argsMap -Preview; continue }
  $old=@(Get-ChildItem -LiteralPath $folder -Filter '*.csv' -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
  Write-Host "$mode - warm up, run csvprofile start, repeat the route, run csvprofile stop, wait for save, then exit."

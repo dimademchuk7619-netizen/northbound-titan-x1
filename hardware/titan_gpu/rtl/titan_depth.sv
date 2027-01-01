@@ -1,0 +1,104 @@
+// Camera looks along +Z, +Y down. 32-pixel focal length.
+// One shared projection unit. Coordinates truncate toward zero before offset.
+module titan_project(input wire signed [7:0] x,y, input wire [7:0] z,
+ output wire signed [7:0] u,v, output wire [11:0] inv, output wire ok);
+ wire signed [14:0] denom = (z==0) ? 15'sd1 : {7'd0,z};
+ wire signed [14:0] px = 15'sd32 + (x * 15'sd32) / denom;
+ wire signed [14:0] py = 15'sd16 + (y * 15'sd32) / denom;
+ assign ok = z!=0 && px>=-128 && px<=127 && py>=-128 && py<=127;
+ assign u = px[7:0];
+ assign v = py[7:0];
+ assign inv = 12'd4095 / (z==0 ? 8'd1 : z);
+endmodule
+
+// Combinational ROM: three packed (signed x, signed y, unsigned z) vertices,
+// RGB888. Hold last_index and ROM stable until done. Strict greater inverse
+// depth wins, equal quantized depths retain the first fragment.
+module titan_depth(
+ input wire clk,rst,start,
+ input wire [4:0] last_index,
+ output reg [4:0] index,
+ input wire [95:0] face,
+ output wire valid,
+ input wire ready,
+ output wire [23:0] rgb,
+ output wire [11:0] depth,
+ output reg done
+);
+ localparam IDLE=0,CLEAR=1,A=2,B=3,C=4,READ=5,TEST=6,NEXT_FACE=7,
+            FETCH=8,EMIT=9;
+ reg [3:0] state;
+ reg [10:0] pos;
+ wire [5:0] x=pos[5:0];
+ wire [4:0] y=pos[10:6];
+ wire [23:0] vertex = state==A ? face[95:72] :
+                       state==B ? face[71:48] : face[47:24];
+ wire signed [7:0] u,v;
+ wire [11:0] inv;
+ wire ok;
+ titan_project project(vertex[23:16],vertex[15:8],vertex[7:0],u,v,inv,ok);
+ reg signed [7:0] ax,ay,bx,by,cx,cy;
+ reg [11:0] za,zb,zc;
+ wire hit;
+ titan_coverage coverage(x,y,ax,ay,bx,by,cx,cy,hit);
+
+ // Absolute doubled edge areas are barycentric weights inside the face.
+ function automatic [18:0] weight(
+   input signed [7:0] x0,y0,x1,y1,
+   input signed [9:0] sx,sy);
+   reg signed [8:0] dx,dy;
+   reg signed [9:0] rx,ry;
+   reg signed [18:0] w;
+   begin
+     dx=x1-x0; dy=y1-y0;
+     rx=sx-(x0<<<1); ry=sy-(y0<<<1);
+     w=dx*ry-dy*rx;
+     weight=w<0 ? -w : w;
+   end
+ endfunction
+ wire signed [9:0] sx={3'b0,x,1'b1}, sy={4'b0,y,1'b1};
+ wire [18:0] wa=weight(bx,by,cx,cy,sx,sy);
+ wire [18:0] wb=weight(cx,cy,ax,ay,sx,sy);
+ wire [18:0] wc=weight(ax,ay,bx,by,sx,sy);
+ wire [19:0] total=wa+wb+wc;
+ wire [31:0] numerator=wa*za+wb*zb+wc*zc;
+ wire [11:0] candidate=numerator/(total==0 ? 20'd1 : total);
+
+ // Single-port synchronous local Z/RGB store. READ and TEST use the same pos.
+ reg [35:0] pixels[0:2047];
+ reg [35:0] sample_word;
+ always @(posedge clk) begin
+   if(!rst) case(state)
+     CLEAR: pixels[pos] <= {12'd0,24'h0b1229};
+     READ,FETCH: sample_word <= pixels[pos];
+     TEST: if(hit && candidate>sample_word[35:24])
+       pixels[pos] <= {candidate,face[23:0]};
+   endcase
+ end
+ assign valid = !rst && state==EMIT;
+ assign rgb = sample_word[23:0];
+ assign depth = sample_word[35:24];
+ always @(posedge clk) begin
+   done<=0;
+   if(rst) begin
+     state<=IDLE; pos<=0; index<=0;
+   end else case(state)
+     IDLE: if(start) begin state<=CLEAR; pos<=0; index<=0; end
+     CLEAR: begin pos<=pos+1'b1; if(&pos) state<=A; end
+     A: begin ax<=u; ay<=v; za<=inv; state<=ok ? B : NEXT_FACE; end
+     B: begin bx<=u; by<=v; zb<=inv; state<=ok ? C : NEXT_FACE; end
+     C: begin cx<=u; cy<=v; zc<=inv; state<=ok ? READ : NEXT_FACE; end
+     READ: state<=TEST;
+     TEST: begin pos<=pos+1'b1; state<=(&pos) ? NEXT_FACE : READ; end
+     NEXT_FACE: if(index==last_index) state<=FETCH;
+                else begin index<=index+1'b1; state<=A; end
+     FETCH: state<=EMIT;
+     EMIT: if(ready) begin
+       pos<=pos+1'b1;
+       if(&pos) begin state<=IDLE; done<=1; end
+       else state<=FETCH;
+     end
+     default: state<=IDLE;
+   endcase
+ end
+endmodule

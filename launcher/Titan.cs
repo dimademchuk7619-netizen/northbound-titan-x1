@@ -12,7 +12,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-class Titan {
+partial class Titan {
  Window w;
  ListBox list;
  string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Northbound","TitanX1");
@@ -48,6 +48,8 @@ class Titan {
    Get<TextBlock>("Location").Text=p??"Вибери встановлену гру, Unreal Editor, Blender або іншу програму.";
    Get<TextBlock>("Location").ToolTip=p;
    Status(p!=null && !exists?"Файл не знайдено. Додай програму з її нового розташування.":"У бібліотеці: "+list.Items.Count);
+   Get<Button>("Art").IsEnabled=p!=null;
+   Cover();
    if(SystemParameters.ClientAreaAnimation)
      Get<StackPanel>("Details").BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.4,1,TimeSpan.FromMilliseconds(180)));
  }
@@ -102,6 +104,7 @@ class Titan {
  void Init(){
    using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))
      w=(Window)XamlReader.Load(stream);
+   Extras();
    list=Get<ListBox>("Library");
    list.SelectionChanged+=(s,e)=>Show();
    Get<Button>("Add").Click+=(s,e)=>Guard(delegate{
@@ -128,6 +131,7 @@ class Titan {
    if(!File.Exists(p)||list.Items.Count!=0||Allowed("C:\\bad.cmd"))throw new Exception("remove");
    Add(p);File.Delete(p);Load();
    if(Get<Button>("Play").IsEnabled)throw new Exception("missing");
+   ExtraTests();
    w.Close();Directory.Delete(folder,true);
  }
  [STAThread] static int Main(string[] args){

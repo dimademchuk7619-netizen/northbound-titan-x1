@@ -34,10 +34,10 @@ class Jobs:
         with self._lock:
             return self._jobs[id]
 
-    def schedule(self):
+    def schedule(self,eligible=None):
         with self._lock:
             for job in self._jobs.values():
-                if job.state!="QUEUED":
+                if job.state!="QUEUED" or (eligible is not None and not eligible(job)):
                     continue
                 lease=self.scheduler.reserve(job.cpu,job.ram_mib,job.gpu_mib)
                 if lease:

@@ -25,7 +25,19 @@ class UefiBootTest(unittest.TestCase):
     def test_install_media_attachment(self):
         self.boot(True, secure=True, disk=True, media=True)
 
-    def boot(self, tpm, secure=False, disk=False, media=False):
+    @unittest.skipUnless(os.environ.get("TITAN_WINDOWS_ISO"), "requires externally supplied official Windows ISO")
+    def test_windows_install_media(self):
+        iso=Path(os.environ["TITAN_WINDOWS_ISO"]).resolve(strict=True)
+        self.assertTrue(iso.is_file())
+        self.assertGreater(iso.stat().st_size, 1024**3)
+        expected=os.environ.get("TITAN_WINDOWS_ISO_SHA256","").lower()
+        self.assertRegex(expected,r"^[0-9a-f]{64}$")
+        import hashlib
+        with iso.open("rb") as source:
+            self.assertEqual(hashlib.file_digest(source,"sha256").hexdigest(),expected)
+        self.boot(True, secure=True, disk=True, media=True, windows_iso=iso)
+
+    def boot(self, tpm, secure=False, disk=False, media=False, windows_iso=None):
         firmware = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
         variables = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
         if secure:
@@ -53,12 +65,12 @@ class UefiBootTest(unittest.TestCase):
                 self.assertLess(image.stat().st_size,16*1024**2)
                 extra+=["-drive",f"file={image},format=qcow2,if=ide,id=systemdisk"]
             if media:
-                iso=root / "test-media.iso"
-                # Synthetic read-only media, not a Windows installer.
-                iso.write_bytes(bytes(2048*32))
+                iso=windows_iso or root / "test-media.iso"
+                if windows_iso is None:
+                    iso.write_bytes(bytes(2048*32))
                 extra+=["-drive",f"file={iso},format=raw,media=cdrom,if=ide,readonly=on,id=installmedia","-boot","order=d"]
             qmp=root / "qmp.sock"
-            p = subprocess.Popen(["qemu-system-x86_64","-machine","q35,smm=on" if secure else "q35","-accel","tcg","-m","512",
+            p = subprocess.Popen(["qemu-system-x86_64","-machine","q35,smm=on" if secure else "q35","-accel","tcg","-m","4096" if windows_iso else "512","-smp","2" if windows_iso else "1",
                 "-display","none","-monitor","none","-nic","none",
                 "-drive",f"if=pflash,format=raw,readonly=on,file={firmware}",
                 "-drive",f"if=pflash,format=raw,file={nvram}",

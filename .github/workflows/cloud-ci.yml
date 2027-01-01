@@ -1,0 +1,33 @@
+name: NORTHBOUND Cloud CI
+on:
+  push:
+    branches: ['feature/cloud-dispatch-r02-hotfix02']
+  pull_request:
+    branches: [main]
+    paths: ['cloud/**', '.github/workflows/cloud-ci.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloud-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core-and-dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependency
+        run: python -m pip install Pillow
+      - name: Cloud Core regression
+        working-directory: cloud/r02_hotfix01
+        run: |
+          set -euo pipefail
+          for d in ../r02 .; do g++ -std=c++17 -O3 -Wall -Wextra -Werror -pthread "$d/ray.cpp" -o "$d/ray"; done
+          python test_server.py
+          python compare.py
+          python load_test.py
+      - name: Dispatcher regression and pixel validation
+        run: bash cloud/dispatch_r02_hotfix02/check.sh

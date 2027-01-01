@@ -16,9 +16,15 @@ class UefiBootTest(unittest.TestCase):
     def test_uefi_with_tpm2(self):
         self.boot(True)
 
-    def boot(self, tpm):
+    def test_secure_boot_firmware(self):
+        self.boot(True, secure=True)
+
+    def boot(self, tpm, secure=False):
         firmware = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
         variables = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
+        if secure:
+            firmware = Path("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd")
+            variables = Path("/usr/share/OVMF/OVMF_VARS_4M.ms.fd")
         self.assertTrue(firmware.is_file())
         self.assertTrue(variables.is_file())
         with tempfile.TemporaryDirectory() as d:
@@ -26,15 +32,15 @@ class UefiBootTest(unittest.TestCase):
             nvram = root / "vars.fd"
             shutil.copyfile(variables, nvram)
             serial = root / "serial.log"
-            extra=[]
+            extra=["-global","driver=cfi.pflash01,property=secure,value=on"] if secure else []
             if tpm:
                 state=root / "tpm"
                 state.mkdir()
                 endpoint=root / "tpm.sock"
                 subprocess.run(["swtpm","socket","--tpm2","--tpmstate",f"dir={state}","--ctrl",f"type=unixio,path={endpoint}","--daemon","--terminate"],check=True,timeout=10)
-                extra=["-chardev",f"socket,id=chrtpm,path={endpoint}","-tpmdev","emulator,id=tpm0,chardev=chrtpm","-device","tpm-tis,tpmdev=tpm0"]
+                extra+=["-chardev",f"socket,id=chrtpm,path={endpoint}","-tpmdev","emulator,id=tpm0,chardev=chrtpm","-device","tpm-tis,tpmdev=tpm0"]
             qmp=root / "qmp.sock"
-            p = subprocess.Popen(["qemu-system-x86_64","-machine","q35","-accel","tcg","-m","512",
+            p = subprocess.Popen(["qemu-system-x86_64","-machine","q35,smm=on" if secure else "q35","-accel","tcg","-m","512",
                 "-display","none","-monitor","none","-nic","none",
                 "-drive",f"if=pflash,format=raw,readonly=on,file={firmware}",
                 "-drive",f"if=pflash,format=raw,file={nvram}",

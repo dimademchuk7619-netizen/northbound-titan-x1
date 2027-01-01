@@ -2,7 +2,6 @@
 [CmdletBinding()]
 param(
  [string]$Project,
- [ValidateSet('Large','Balanced','Quality')][string]$Preset='Large',
  [string]$Editor='C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe',
  [string]$Map,
  [switch]$Preview,
@@ -11,19 +10,8 @@ param(
 $ErrorActionPreference='Stop'
 if ($Map -and $Map -notmatch '^/Game/[\w/]+$') { throw 'Expected /Game/Folder/Level' }
 if ($Preview -and $Launch) { throw 'Choose Preview or Launch' }
-$scale,$level,$shadow = switch ($Preset) {
- Large { 60; 0; 0 }
- Balanced { 75; 1; 0 }
- Quality { 100; 2; 1 }
-}
-$commands=@(
- "sg.ViewDistanceQuality $level","sg.ShadowQuality $shadow",
- "sg.TextureQuality $level","sg.FoliageQuality $level",
- "sg.EffectsQuality $level","sg.PostProcessQuality $level",
- "sg.GlobalIlluminationQuality $shadow","sg.ReflectionQuality $shadow",
- "r.ScreenPercentage $scale"
-)
-$commands += 'stat fps','stat unit','stat streaming'
+# Preserve user settings. Do not inject rendering commands or overlays.
+$Preset='Original'
 if ($Launch -or $Preview) {
  if (!$Project -or $Project -notmatch '\.uproject$' -or $Project -match '["\r\n]') {
    throw 'Provide a .uproject file'
@@ -32,7 +20,9 @@ if ($Launch -or $Preview) {
    if (!(Test-Path -LiteralPath $Editor -PathType Leaf)) { throw 'UE editor not found' }
    $Project=(Get-Item -LiteralPath $Project).FullName
  }
- $line='"'+$Project+'" '+$Map+' -game -windowed -ResX=1280 -ResY=720 -ExecCmds="'+($commands -join ',')+'"'
+ $line='"'+$Project+'"'
+ if($Map){ $line+=' '+$Map }
+ $line+=' -game'
  if ($Preview) { return $line }
 }
 $pc=Get-CimInstance Win32_ComputerSystem
@@ -60,7 +50,7 @@ while (!$ue.HasExited) {
  }
  $row | Export-Csv -LiteralPath $log -Append -NoTypeInformation
  if ($row.AvailableMiB -lt 1536 -or $row.CommitFreeMiB -lt 2048) {
-   Write-Warning 'Low memory headroom. Reduce loaded regions or close unused applications.'
+   Write-Warning 'Low memory headroom. Consider closing unused applications.'
  }
  Start-Sleep -Seconds 5
 }

@@ -1,0 +1,23 @@
+name: TITAN GPU Hardware R01
+on:
+  push:
+    branches: [feature/titan-gpu-hardware-r01]
+    paths: ['hardware/titan_gpu/**', '.github/workflows/titan-gpu-hardware-r01.yml']
+permissions:
+  contents: read
+jobs:
+  rtl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y iverilog yosys
+      - name: Simulate SIMD lanes
+        run: |
+          iverilog -g2012 -s titan_simd_tb -o /tmp/titan hardware/titan_gpu/rtl/titan_simd.sv hardware/titan_gpu/tests/titan_simd_tb.sv
+          vvp /tmp/titan
+      - name: Synthesize RTL
+        run: |
+          yosys -p 'read_verilog -sv hardware/titan_gpu/rtl/titan_simd.sv; synth -top titan_simd; check -assert; stat; write_json /tmp/titan-netlist.json'
+      - name: Scope
+        run: echo 'Integer SIMD RTL prototype; no physical FPGA, GPU, VRAM, clock speed or game performance verified.'

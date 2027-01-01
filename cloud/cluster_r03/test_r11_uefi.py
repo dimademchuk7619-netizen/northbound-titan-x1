@@ -1,4 +1,6 @@
 import os
+import json
+import socket
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +11,12 @@ from pathlib import Path
 @unittest.skipUnless(os.environ.get("TITAN_REAL_VM") == "1", "opt-in QEMU integration")
 class UefiBootTest(unittest.TestCase):
     def test_uefi_firmware(self):
+        self.boot(False)
+
+    def test_uefi_with_tpm2(self):
+        self.boot(True)
+
+    def boot(self, tpm):
         firmware = Path("/usr/share/OVMF/OVMF_CODE_4M.fd")
         variables = Path("/usr/share/OVMF/OVMF_VARS_4M.fd")
         self.assertTrue(firmware.is_file())
@@ -18,11 +26,19 @@ class UefiBootTest(unittest.TestCase):
             nvram = root / "vars.fd"
             shutil.copyfile(variables, nvram)
             serial = root / "serial.log"
+            extra=[]
+            if tpm:
+                state=root / "tpm"
+                state.mkdir()
+                endpoint=root / "tpm.sock"
+                subprocess.run(["swtpm","socket","--tpm2","--tpmstate",f"dir={state}","--ctrl",f"type=unixio,path={endpoint}","--daemon","--terminate"],check=True,timeout=10)
+                extra=["-chardev",f"socket,id=chrtpm,path={endpoint}","-tpmdev","emulator,id=tpm0,chardev=chrtpm","-device","tpm-tis,tpmdev=tpm0"]
+            qmp=root / "qmp.sock"
             p = subprocess.Popen(["qemu-system-x86_64","-machine","q35","-accel","tcg","-m","512",
                 "-display","none","-monitor","none","-nic","none",
                 "-drive",f"if=pflash,format=raw,readonly=on,file={firmware}",
                 "-drive",f"if=pflash,format=raw,file={nvram}",
-                "-serial",f"file:{serial}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                "-serial",f"file:{serial}","-qmp",f"unix:{qmp},server=on,wait=off"]+extra,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             try:
                 deadline=time.monotonic()+60
                 while time.monotonic()<deadline:
@@ -33,6 +49,22 @@ class UefiBootTest(unittest.TestCase):
                     time.sleep(.25)
                 else:
                     self.fail("No UEFI boot marker on serial console")
+                if tpm:
+                    with socket.socket(socket.AF_UNIX) as s:
+                        s.settimeout(5)
+                        s.connect(str(qmp))
+                        with s.makefile("rwb") as stream:
+                            json.loads(stream.readline())
+                            def cmd(name):
+                                stream.write(json.dumps({"execute":name}).encode()+b"\n")
+                                stream.flush()
+                                while True:
+                                    reply=json.loads(stream.readline())
+                                    if "error" in reply: raise RuntimeError(reply)
+                                    if "return" in reply: return reply["return"]
+                            cmd("qmp_capabilities")
+                            devices=cmd("query-tpm")
+                            self.assertTrue(any(x["id"]=="tpm0" and x["model"]=="tpm-tis" for x in devices))
             finally:
                 p.terminate()
                 try: p.wait(timeout=5)

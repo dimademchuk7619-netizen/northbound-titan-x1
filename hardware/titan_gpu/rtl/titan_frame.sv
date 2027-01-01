@@ -71,7 +71,7 @@ module titan_sunset(input wire [5:0] x, input wire [4:0] y,
    right = x; right = right-56;
    if(left<0) left=-left;
    if(right<0) right=-right;
-   r=40+11*y; g=26+5*y; b=100+3*y;
+   r=(y>=20) ? 255 : 40+11*y; g=26+5*y; b=100+3*y;
    rgb={r,g,b};
    if(dx*dx+dy*dy<=36) rgb=24'hfff3af;
    if(y>=10+left/2 || y>=13+right/2) rgb=24'h503364;

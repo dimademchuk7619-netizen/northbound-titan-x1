@@ -1,0 +1,44 @@
+name: TITAN LOCAL R02
+on:
+  push:
+    branches: [feature/titan-local-r02]
+    paths: ['local/**', '.github/workflows/titan-local-r02.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          $p='C:\My Games\Test.uproject'
+          $profiles=@{Large=60; Balanced=75; Quality=100}
+          foreach ($k in $profiles.Keys) {
+            $s=./local/TitanLocal.ps1 -Preview -Project $p -Map /Game/Test -Preset $k
+            if (!$s.StartsWith('"'+$p+'" /Game/Test -game ') -or !$s.Contains("r.ScreenPercentage $($profiles[$k]),") -or !$s.Contains('stat streaming')) { throw $s }
+            Write-Host "PASS $k $s"
+          }
+          foreach ($bad in @(@{Map='-bad';Project=$p},@{Project='abc.txt'},@{Launch=$true;Project=$p})) {
+            $rejected=$false
+            try { ./local/TitanLocal.ps1 -Preview @bad } catch { $rejected=$true }
+            if (!$rejected) {throw 'Bad input accepted'}
+          }
+          Write-Host 'PASS 3 negative cases'
+          $runs=@(./local/Titan60.ps1 -Project $p -Preview -Map /Game/Test)
+          if($runs.Count -ne 3){throw 'Missing launch previews'}
+          @('FrameTime,GameThread') + (@('10,4')*90) + (@('30,6')*10) + @('[Platform],Windows') | Set-Content a.csv
+          @('Events,FrameTime') + (@(',16')*100) | Set-Content b.csv
+          $r=@(./local/Titan60.ps1 -Csv a.csv,b.csv)
+          if($r.Count -ne 2 -or $r[0].MeanFPS -ne 83.33 -or $r[0].P95ms -ne 30 -or $r[0].Within60Pct -ne 90 -or $r[1].OverBudget -ne 0){throw 'Metrics mismatch'}
+          foreach($v in '0','NaN','-1','abc'){
+            @('FrameTime,GameThread') + (@("$v,1")*100) | Set-Content bad.csv
+            $failed=$false
+            try { ./local/Titan60.ps1 -Csv bad.csv } catch { $failed=$true }
+            if(!$failed){throw 'Invalid data accepted'}
+          }
+          Write-Host 'PASS comparison preview and synthetic CSV checks'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TITAN-LOCAL-R02
+          path: local/*.ps1

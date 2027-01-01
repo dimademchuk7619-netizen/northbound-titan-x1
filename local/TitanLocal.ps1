@@ -36,14 +36,25 @@ $inventory=[ordered]@{
 $inventory | ConvertTo-Json -Depth 4
 if (!$Launch) { return }
 $log=Join-Path $env:LOCALAPPDATA ('TitanLocal-'+$Preset+'-'+[guid]::NewGuid().ToString('N')+'.csv')
-Write-Host "Memory log: $log"
+Write-Host "System samples (whole run): $log"
 $ue=Start-Process -FilePath $Editor -ArgumentList $line -PassThru
+function Read-TitanCounter($Class) {
+ try {
+   Get-CimInstance -ClassName $Class -Filter "Name='_Total'" -ErrorAction Stop
+ } catch { return $null }
+}
 while (!$ue.HasExited) {
+ $cpu=Read-TitanCounter Win32_PerfFormattedData_PerfOS_Processor
+ $disk=Read-TitanCounter Win32_PerfFormattedData_PerfDisk_PhysicalDisk
  $m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
  $ue.Refresh()
  if ($ue.HasExited) { break }
  $row=[pscustomobject]@{
    UTC=[datetime]::UtcNow.ToString('o')
+   SystemCpuPct=$cpu.PercentProcessorTime
+   SystemDiskReadBps=$disk.DiskReadBytesPersec
+   SystemDiskWriteBps=$disk.DiskWriteBytesPersec
+   SystemDiskQueue=$disk.CurrentDiskQueueLength
    AvailableMiB=$m.AvailableMBytes
    CommitFreeMiB=[math]::Round(($m.CommitLimit-$m.CommittedBytes)/1MB)
    UEWorkingMiB=[math]::Round($ue.WorkingSet64/1MB)
@@ -52,5 +63,5 @@ while (!$ue.HasExited) {
  if ($row.AvailableMiB -lt 1536 -or $row.CommitFreeMiB -lt 2048) {
    Write-Warning 'Low memory headroom. Consider closing unused applications.'
  }
- Start-Sleep -Seconds 5
+ Start-Sleep -Seconds 2
 }

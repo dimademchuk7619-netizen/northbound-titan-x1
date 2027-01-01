@@ -1,0 +1,72 @@
+name: TITAN Graphics Driver R07
+on:
+  push:
+    branches: [feature/titan-graphics-driver-r01]
+    paths: ['.github/workflows/titan-graphics-driver-r07.yml']
+permissions:
+  contents: read
+jobs:
+  vulkan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install Vulkan tools
+        run: sudo apt-get update && sudo apt-get install -y vulkan-tools mesa-vulkan-drivers vulkan-validationlayers
+      - name: Enumerate Vulkan devices
+        run: |
+          vulkaninfo --summary | tee vulkan-summary.txt
+          grep -q 'deviceName' vulkan-summary.txt
+      - name: Validate compute dispatch
+        run: |
+          sudo apt-get install -y libvulkan-dev glslang-tools
+          cat > test.comp <<'EOF'
+          #version 450
+          layout(local_size_x=64) in;
+          layout(set=0,binding=0) buffer Data { uint values[]; };
+          void main(){ uint i=gl_GlobalInvocationID.x; values[i]=i*3u+7u; }
+          EOF
+          glslangValidator -V test.comp -o test.spv
+          cat > test.cpp <<'EOF'
+          #include <vulkan/vulkan.h>
+          #include <cstdio>
+          #include <cstdlib>
+          #include <vector>
+          #include <fstream>
+          #define OK(x) do { if ((x)!=VK_SUCCESS) { std::fprintf(stderr,"Failed: %s\n",#x); return 1; } } while(0)
+          int main(){
+            VkInstanceCreateInfo ic{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; VkInstance inst; OK(vkCreateInstance(&ic,nullptr,&inst));
+            uint32_t n=0; OK(vkEnumeratePhysicalDevices(inst,&n,nullptr)); if(!n)return 1;
+            std::vector<VkPhysicalDevice> ps(n); OK(vkEnumeratePhysicalDevices(inst,&n,ps.data()));
+            VkPhysicalDevice p=ps[0]; VkPhysicalDeviceProperties props; vkGetPhysicalDeviceProperties(p,&props);
+            printf("Device: %s type=%d\n",props.deviceName,props.deviceType);
+            vkGetPhysicalDeviceQueueFamilyProperties(p,&n,nullptr); std::vector<VkQueueFamilyProperties> qs(n); vkGetPhysicalDeviceQueueFamilyProperties(p,&n,qs.data());
+            uint32_t q=0; while(q<n && !(qs[q].queueFlags&VK_QUEUE_COMPUTE_BIT))++q; if(q==n)return 1;
+            float priority=1; VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}; qi.queueFamilyIndex=q;qi.queueCount=1;qi.pQueuePriorities=&priority;
+            VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};di.queueCreateInfoCount=1;di.pQueueCreateInfos=&qi;VkDevice d;OK(vkCreateDevice(p,&di,nullptr,&d));
+            VkQueue queue;vkGetDeviceQueue(d,q,0,&queue);
+            VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};bi.size=4096;bi.usage=VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;VkBuffer b;OK(vkCreateBuffer(d,&bi,nullptr,&b));
+            VkMemoryRequirements mr;vkGetBufferMemoryRequirements(d,b,&mr);VkPhysicalDeviceMemoryProperties mp;vkGetPhysicalDeviceMemoryProperties(p,&mp);
+            uint32_t m=0;while(m<mp.memoryTypeCount && (!(mr.memoryTypeBits&(1u<<m)) || (mp.memoryTypes[m].propertyFlags&6)!=6))++m;if(m==mp.memoryTypeCount)return 1;
+            VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};ai.allocationSize=mr.size;ai.memoryTypeIndex=m;VkDeviceMemory mem;OK(vkAllocateMemory(d,&ai,nullptr,&mem));OK(vkBindBufferMemory(d,b,mem,0));
+            VkDescriptorSetLayoutBinding binding{0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,nullptr};
+            VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};li.bindingCount=1;li.pBindings=&binding;VkDescriptorSetLayout l;OK(vkCreateDescriptorSetLayout(d,&li,nullptr,&l));
+            VkPipelineLayoutCreateInfo pi{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};pi.setLayoutCount=1;pi.pSetLayouts=&l;VkPipelineLayout pl;OK(vkCreatePipelineLayout(d,&pi,nullptr,&pl));
+            std::ifstream f("test.spv",std::ios::binary|std::ios::ate);auto size=f.tellg();if(size<=0||size%4)return 1;std::vector<uint32_t> code(size/4);f.seekg(0);f.read(reinterpret_cast<char*>(code.data()),size);if(!f)return 1;
+            VkShaderModuleCreateInfo si{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};si.codeSize=size;si.pCode=code.data();VkShaderModule sm;OK(vkCreateShaderModule(d,&si,nullptr,&sm));
+            VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};ci.layout=pl;ci.stage={VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};ci.stage.stage=VK_SHADER_STAGE_COMPUTE_BIT;ci.stage.module=sm;ci.stage.pName="main";VkPipeline pipeline;OK(vkCreateComputePipelines(d,VK_NULL_HANDLE,1,&ci,nullptr,&pipeline));
+            VkDescriptorPoolSize ds{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1};VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};dpi.maxSets=1;dpi.poolSizeCount=1;dpi.pPoolSizes=&ds;VkDescriptorPool dp;OK(vkCreateDescriptorPool(d,&dpi,nullptr,&dp));
+            VkDescriptorSetAllocateInfo dai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};dai.descriptorPool=dp;dai.descriptorSetCount=1;dai.pSetLayouts=&l;VkDescriptorSet set;OK(vkAllocateDescriptorSets(d,&dai,&set));
+            VkDescriptorBufferInfo db{b,0,4096};VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};w.dstSet=set;w.descriptorCount=1;w.descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;w.pBufferInfo=&db;vkUpdateDescriptorSets(d,1,&w,0,nullptr);
+            VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};cpi.queueFamilyIndex=q;VkCommandPool cp;OK(vkCreateCommandPool(d,&cpi,nullptr,&cp));
+            VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};cai.commandPool=cp;cai.commandBufferCount=1;VkCommandBuffer cb;OK(vkAllocateCommandBuffers(d,&cai,&cb));
+            VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};OK(vkBeginCommandBuffer(cb,&begin));vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,pl,0,1,&set,0,nullptr);vkCmdDispatch(cb,16,1,1);
+            VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&barrier,0,nullptr,0,nullptr);OK(vkEndCommandBuffer(cb));
+            VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};submit.commandBufferCount=1;submit.pCommandBuffers=&cb;OK(vkQueueSubmit(queue,1,&submit,VK_NULL_HANDLE));OK(vkQueueWaitIdle(queue));
+            void* ptr;OK(vkMapMemory(d,mem,0,4096,0,&ptr));auto values=static_cast<uint32_t*>(ptr);for(uint32_t i=0;i<1024;++i)if(values[i]!=i*3+7)return 1;
+            vkUnmapMemory(d,mem);vkDestroyCommandPool(d,cp,nullptr);vkDestroyDescriptorPool(d,dp,nullptr);vkDestroyPipeline(d,pipeline,nullptr);vkDestroyShaderModule(d,sm,nullptr);vkDestroyPipelineLayout(d,pl,nullptr);vkDestroyDescriptorSetLayout(d,l,nullptr);vkDestroyBuffer(d,b,nullptr);vkFreeMemory(d,mem,nullptr);vkDestroyDevice(d,nullptr);vkDestroyInstance(inst,nullptr);puts("PASS: 1024 compute results verified");return 0;
+          }
+          EOF
+          g++ -std=c++17 test.cpp -lvulkan -o test
+          ./test
+      - name: Scope
+        run: echo 'Vulkan compute smoke test only. CPU software Vulkan is not a physical GPU; no game FPS or upscaler acceleration established.'

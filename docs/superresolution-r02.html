@@ -1,0 +1,273 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NB SuperResolution R02 • NORTHBOUND</title>
+<style>
+body{margin:4vh auto;max-width:680px;padding:0 16px;background:#091319;color:#ecf5fa;font:15px/1.5 system-ui}small,b{color:#70edcd;letter-spacing:2px}h1{margin:5px 0;font-size:34px}p{color:#adbdcc;margin:8px 0}canvas{width:100%;display:block;border-radius:14px;background:#162732}canvas[hidden]{display:none}progress{width:100%;accent-color:#70edcd}button{padding:13px 20px;font:bold 16px system-ui;border:none;border-radius:10px;background:#70edcd;color:#091319}button+button{background:#324756;color:white}button:disabled{opacity:.42}table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:right;font-size:clamp(12px,3.55vw,16px)}td,th{padding:9px 2px;border-bottom:1px solid #263541}td:first-child,th:first-child{text-align:left}th{color:#adbdcc}output{display:block;color:#70edcd;margin:10px 0;overflow-wrap:anywhere}
+
+h1{font-size:clamp(23px,6.6vw,36px)}#compare button{font-size:13px;padding:9px 7px;margin:2px 0;color:#bfd0de;background:#20313c}#compare button.active{background:#70edcd;color:#091319}#compare{margin:8px 0}label{display:block;margin:10px 0}#compare[hidden]{display:none}
+</style>
+<small>NORTHBOUND / TITAN X1</small><h1>SuperResolution R02</h1>
+<p>RayCore · вихід 1920 × 1080 · 5 тестів по 4 с</p>
+<canvas id="live" width="1920" height="1080"></canvas>
+<canvas id="still" width="1920" height="1080" hidden></canvas>
+<div id="compare" hidden>
+<button>A · 1080p</button> <button>B · Linear</button> <button>C · R01</button> <button>D · R02</button> <button>E · Авто</button>
+<label><input type="checkbox" id="zoom"> Збільшити відбиття у 3 рази</label></div>
+<progress max="20" value="0"></progress>
+<output>Готово до тесту WebGPU</output>
+<button id="go">Запустити</button> <button id="stop" disabled>Стоп</button>
+<table><thead><tr><th>Режим</th><th>FPS</th><th>P95 мс</th><th>&gt;25 мс</th><th>Кадри</th></tr></thead><tbody></tbody></table>
+<p id="sizes"></p><p><b>A</b> Нативний 1080p. <b>B / C / D</b> Вхід 720p з білінійним фільтром, R01 та R02 відповідно. <b>E</b> R02 зі змінною висотою від 540 до 720 px.</p>
+<p>Усі режими використовують два відбиття й 2–4 вибірки. Інтервали кадрів включають очікування WebGPU. P95 — межа для 95% кадрів. Після тесту порівняй краї сфер і візерунок підлоги.</p>
+<script type="module">
+const shader=`@group(0) @binding(0) var<uniform> clock:vec4f;
+override bounces:u32=1u;
+override quality:bool=false;
+override adaptive:bool=false;
+fn visibility(p:vec3f,l:vec3f)->f32{
+var centers=array<vec3f,3>(vec3f(-1.65,0.65,0),vec3f(0,0.8,-0.5),vec3f(1.3,0.55,0.2));var radii=array<f32,3>(0.65,0.8,0.55);
+var v=1.;
+for(var j=0u;j<3u;j++){
+ let delta=centers[j]-p;
+ let along=dot(delta,l);
+ if(along>0.){
+ let w=max(0.001,along*0.095);
+ let lateral=delta-along*l;
+ let limitRadius=radii[j]+w;
+ if(dot(lateral,lateral)>=limitRadius*limitRadius){continue;}
+ let gap=length(lateral)-radii[j];
+ v=min(v,smoothstep(-w,w,gap));
+ }
+}
+return 0.15+0.85*v;
+}
+struct Hit{t:f32,n:vec3f,col:vec3f,metal:f32}; fn trace(ro:vec3f,rd:vec3f)->Hit{var h=Hit(1000.,vec3f(0,1,0),vec3f(0),0.);var centers=array<vec3f,3>(vec3f(-1.65,0.65,0),vec3f(0,0.8,-0.5),vec3f(1.3,0.55,0.2));var radii=array<f32,3>(0.65,0.8,0.55);var colors=array<vec3f,3>(vec3f(0.8,0.15,0.07),vec3f(0.75,0.8,0.9),vec3f(0.08,0.45,0.8));for(var i=0u;i<3u;i++){let oc=ro-centers[i];let b=dot(oc,rd);let disc=b*b-dot(oc,oc)+radii[i]*radii[i];if(disc>=0.){let root=sqrt(disc);let near=-b-root;let far=-b+root;let t=select(far,near,near>0.001);if(t>0.001 && t<h.t){h=Hit(t,normalize(ro+rd*t-centers[i]),colors[i],select(0.15,0.85,i==1u));}}}if(abs(rd.y)>0.0001){let t=-ro.y/rd.y;if(t>0.001 && t<h.t){let p=ro+rd*t;let checker=f32((i32(floor(p.x))+i32(floor(p.z))) & 1);let fade=smoothstep(8.,24.,length(p.xz));let v=mix(0.60-0.35*checker,0.425,fade);h=Hit(t,vec3f(0,select(-1.,1.,rd.y<0.),0),vec3f(v),0.2);}}return h;} fn shade(ro:vec3f,rd:vec3f,h:Hit)->vec3f{if(h.t>=1000.){return mix(vec3f(0.12,0.18,0.28),vec3f(0.5,0.7,0.95),clamp(rd.y+0.3,0.,1.));}let p=ro+rd*h.t;let l=normalize(vec3f(-0.4+0.7*clock.x,1.,0.5));
+if(dot(h.n,l)<=0.){return h.col*0.12;}
+let vis=visibility(p+h.n*0.003,l);
+return h.col*(0.12+max(dot(h.n,l),0.)*vis*1.6);} @vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{var p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));return vec4f(p[i],0,1);} fn sampleScene(pos:vec2f)->vec3f{let uv=(pos.xy-clock.yz*0.5)/(clock.z*0.5);var ro=vec3f(clock.w,2.1,5.);var rd=normalize(vec3f(uv.x-0.32*ro.x,-uv.y-0.42,-1.7));
+ var energy=1.0;
+ var color=vec3f(0.);
+ for(var bounce=0u;bounce<=bounces;bounce++){
+   // Upward rays above the highest sphere cannot hit the scene.
+   if(ro.y>1.601 && rd.y>=0.){
+     color+=energy*mix(vec3f(0.12,0.18,0.28),vec3f(0.5,0.7,0.95),clamp(rd.y+0.3,0.,1.));
+     break;
+   }
+   let hit=trace(ro,rd);
+   let direct=shade(ro,rd,hit);
+   if(hit.t>=1000. || bounce==bounces){color+=energy*direct;break;}
+   color+=energy*(1.-hit.metal)*direct;
+   energy*=hit.metal;
+   ro=ro+rd*hit.t+hit.n*0.003;
+   rd=reflect(rd,hit.n);
+ }
+ return color;
+}
+@fragment fn fs(@builtin(position) pos:vec4f)->@location(0) vec4f{
+ var col=vec3f(0.);
+ if(quality){
+   let a=vec2f(0.125,0.375);
+   let b=vec2f(-0.375,0.125);
+   let first=sampleScene(pos.xy+a);
+   let second=sampleScene(pos.xy-a);
+   let contrast=abs(first-second);
+   if(adaptive && max(contrast.x,max(contrast.y,contrast.z))<0.025){
+     col=0.5*(first+second);
+   }else{
+     col=0.25*(first+second+sampleScene(pos.xy+b)+sampleScene(pos.xy-b));
+   }
+ }else{
+   let a=vec2f(0.25);
+   col=0.5*(sampleScene(pos.xy+a)+sampleScene(pos.xy-a));
+ }
+ return vec4f(pow(col/(vec3f(1.)+col),vec3f(1./2.2)),1.);
+}`
+const filterCode=`
+@group(0) @binding(0) var sourceTex:texture_2d<f32>;
+@group(0) @binding(1) var linearSampler:sampler;
+override sharpen:bool=false;
+@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
+ var points=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
+ return vec4f(points[i],0,1);
+}
+fn tap(uv:vec2f)->vec3f{return textureSampleLevel(sourceTex,linearSampler,uv,0.).rgb;}
+@fragment fn fs(@builtin(position) pos:vec4f)->@location(0) vec4f{
+ let uv=pos.xy/vec2f(1920.,1080.);
+ let c=tap(uv);
+ if(!sharpen){return vec4f(c,1.);}
+ let dx=vec2f(1./1280.,0.);
+ let dy=vec2f(0.,1./720.);
+ let l=tap(uv-dx); let r=tap(uv+dx);
+ let u=tap(uv-dy); let d=tap(uv+dy);
+ let lo=min(c,min(min(l,r),min(u,d)));
+ let hi=max(c,max(max(l,r),max(u,d)));
+ let span=hi-lo;
+ let edge=max(max(span.x,span.y),span.z);
+ let gain=0.62*smoothstep(0.005,0.045,edge)*(1.-0.65*smoothstep(0.15,0.48,edge));
+ let detail=c-0.25*(l+r+u+d);
+ return vec4f(clamp(c+gain*detail,lo,hi),1.);
+}`
+function stats(dt){
+ if(dt.length<2||dt.some(x=>!Number.isFinite(x)||x<=0))throw Error('Недостатньо коректних кадрів')
+ const sorted=[...dt].sort((a,b)=>a-b)
+ return [(1000*dt.length/dt.reduce((a,b)=>a+b,0)).toFixed(2),sorted[Math.ceil(dt.length*.95)-1].toFixed(2),(100*dt.filter(x=>x>25).length/dt.length).toFixed(1)+'%',dt.length]
+}
+const $=q=>document.querySelector(q),go=$('#go'),stop=$('#stop'),live=$('#live'),still=$('#still'),out=$('output'),bar=$('progress')
+
+const quick=`
+@group(0) @binding(0) var sourceTex:texture_2d<f32>;
+@group(0) @binding(1) var linearSampler:sampler;
+
+@vertex fn vs(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
+ var points=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
+ return vec4f(points[i],0,1);
+}
+fn tap(uv:vec2f)->vec3f{return textureSampleLevel(sourceTex,linearSampler,uv,0.).rgb;}
+@fragment fn fs(@builtin(position) pos:vec4f)->@location(0) vec4f{
+ let uv=pos.xy/vec2f(1920.,1080.);
+ let c=tap(uv);
+
+ // Local luminance gradients steer a second, phase-corrected linear sample.
+ let y=dot(c,vec3f(0.2126,0.7152,0.0722));
+ let gradient=abs(vec2f(dpdx(y),dpdy(y)));
+ let size=vec2f(textureDimensions(sourceTex,0));
+ let phase=fract(uv*size-0.5);
+ let cubic=phase*phase*(3.0-2.0*phase);
+ let strength=0.8*smoothstep(vec2f(0.006),vec2f(0.075),gradient);
+ let adjusted=uv+(cubic-phase)*strength/size;
+ return vec4f(tap(adjusted),1.);
+}`
+const levels=[540,612,666,720]
+function choose(k,avg){
+ if(avg>19.5)return Math.max(0,k-1)
+ if(avg<17.3)return Math.min(3,k+1)
+ return k
+}
+const labels=['A · 1080p','B · Linear','C · R01','D · R02','E · Авто']
+const compare=$('#compare'),zoom=$('#zoom'),buttons=[...compare.querySelectorAll('button')]
+let images=[],selected=0
+function show(i){
+ selected=i
+ const z=zoom.checked?3:1,w=1920/z,h=1080/z
+ still.getContext('2d').drawImage(images[i],(1920-w)/2,(1080-h)/2,w,h,0,0,1920,1080)
+ buttons.forEach((b,j)=>b.classList.toggle('active',i===j))
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i))
+zoom.onchange=()=>show(selected)
+function reset(){
+ $('tbody').innerHTML=labels.map(name=>'<tr><td>'+name+'</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>').join('')
+ $('#sizes').textContent='';images=[];compare.hidden=true;zoom.checked=false
+}
+reset()
+go.onclick=async()=>{
+ reset();go.disabled=true;stop.disabled=false;bar.value=0;live.hidden=false;still.hidden=true
+ const pool=new Map()
+ let d,ctx,u,issue='',cancel=false
+ const halt=()=>cancel=true
+ stop.onclick=halt
+ document.addEventListener('visibilitychange',halt)
+ function check(){if(issue||cancel||document.hidden)throw Error(issue||'Тест зупинено')}
+ try{
+ out.textContent='Підготовка WebGPU…'
+ const adapter=await navigator.gpu?.requestAdapter()
+ if(!adapter)throw Error('WebGPU недоступний')
+ d=await adapter.requestDevice()
+ d.lost.then(()=>issue='Втрачено пристрій')
+ d.addEventListener('uncapturederror',e=>issue=e.error.message)
+ ctx=live.getContext('webgpu')
+ const format=navigator.gpu.getPreferredCanvasFormat()
+ d.pushErrorScope('validation')
+ ctx.configure({device:d,format})
+ async function compile(code,constants){
+   const module=d.createShaderModule({code})
+   const errors=(await module.getCompilationInfo()).messages.filter(m=>m.type==='error')
+   if(errors.length)throw Error(errors.map(m=>m.lineNum+' '+m.message).join(' / '))
+   return d.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vs'},fragment:{module,entryPoint:'fs',constants,targets:[{format}]}})
+ }
+ const scene=await compile(shader,{bounces:2,quality:1,adaptive:1})
+ u=d.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
+ const group=d.createBindGroup({layout:scene.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:u}}]})
+ function target(h){
+  if(!pool.has(h)){
+   const tex=d.createTexture({size:[h*16/9,h],format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
+   pool.set(h,{tex,view:tex.createView()})
+  }
+  return pool.get(h).view
+ }
+ const sampler=d.createSampler({minFilter:'linear',magFilter:'linear'})
+ const initError=await d.popErrorScope()
+ if(initError)throw initError
+ const fps=[]
+ for(let i=0;i<5;i++){
+ check()
+ out.textContent=labels[i]+' · Прогрів…'
+ d.pushErrorScope('validation')
+ const filter=i>=3?await compile(quick,{}):i?await compile(filterCode,{sharpen:i===2?1:0}):null
+ const bindings=new Map()
+ const counts=[0,0,0,0],data=new Float32Array(4)
+ let level=3,low,bind
+ function use(k){
+   level=k
+   const h=i?levels[k]:1080
+   data[1]=h*16/9;data[2]=h
+   if(!i)return
+   low=target(h)
+   if(!bindings.has(k))bindings.set(k,d.createBindGroup({layout:filter.getBindGroupLayout(0),entries:[{binding:0,resource:low},{binding:1,resource:sampler}]}))
+   bind=bindings.get(k)
+ }
+ if(i===4)for(let k=0;k<3;k++)use(k)
+ use(3)
+ async function draw(t,save=false){
+   check()
+   data[0]=Math.sin(t);data[3]=0.42*Math.sin(t*.8)
+   d.queue.writeBuffer(u,0,data)
+   const e=d.createCommandEncoder(),screen=ctx.getCurrentTexture().createView()
+   function render(view,pipe,bind){
+    const pass=e.beginRenderPass({colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]})
+    pass.setPipeline(pipe);pass.setBindGroup(0,bind);pass.draw(3);pass.end()
+   }
+   render(i?low:screen,scene,group)
+   if(i)render(screen,filter,bind)
+   d.queue.submit([e.finish()])
+   if(save){
+    const image=document.createElement('canvas')
+    image.width=1920;image.height=1080
+    image.getContext('2d').drawImage(live,0,0)
+    images.push(image)
+   }
+   await d.queue.onSubmittedWorkDone()
+   check()
+ }
+ for(let j=0;j<5;j++){await new Promise(requestAnimationFrame);await draw(0)}
+ const dt=[],start=performance.now()
+ let last=start,anchor=start,frames=0
+ while(last-start<4000){
+  await new Promise(requestAnimationFrame)
+  await draw((performance.now()-start)/1000)
+  const now=performance.now()
+  dt.push(now-last);last=now
+  if(i===4){
+    counts[level]++;frames++
+    if(now-anchor>=750 && now-start<3500){
+     const k=choose(level,(now-anchor)/frames)
+     if(k!==level)use(k)
+     anchor=now;frames=0
+    }
+  }
+  if(dt.length%12===1){bar.value=i*4+(now-start)/1000;out.textContent=labels[i]+' · '+data[2]+'p · '+dt.length+' кадрів'}
+ }
+ await draw(4,true)
+ if(i===4)$('#sizes').textContent='E · '+counts.map((n,k)=>n?levels[k]+'p × '+n:'').filter(Boolean).join(', ')+' · знімок '+levels[level]+'p'
+ const error=await d.popErrorScope()
+ if(error)throw error
+ check()
+ const row=stats(dt)
+ row.forEach((value,k)=>$('tbody').rows[i].cells[k+1].textContent=value)
+ fps.push(Number(row[0]))
+ bar.value=(i+1)*4
+ }
+ show(3);compare.hidden=false;still.hidden=false;live.hidden=true
+ const gain=100*(fps[3]/fps[2]-1)
+ out.textContent='PASS (API) · 5/5 · FPS D проти C '+(gain>=0?'+':'')+gain.toFixed(1)+'%'
+ }catch(e){out.textContent=cancel?'Зупинено':'FAIL · '+e.message}
+ finally{document.removeEventListener('visibilitychange',halt);for(const {tex} of pool.values())tex.destroy();u?.destroy();ctx?.unconfigure();d?.destroy();go.disabled=false;stop.disabled=true}
+}
+</script></html>

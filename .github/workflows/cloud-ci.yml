@@ -31,3 +31,13 @@ jobs:
           python load_test.py
       - name: Dispatcher regression and pixel validation
         run: bash cloud/dispatch_r02_hotfix02/check.sh
+
+      - name: HOTFIX03 policy tests
+        run: python cloud/dispatch_r02_hotfix03/test_policy.py
+      - name: HOTFIX03 paired benchmark
+        run: python cloud/dispatch_r02_hotfix03/benchmark.py > cloud-benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloud-benchmark
+          path: cloud-benchmark.json
+          retention-days: 3

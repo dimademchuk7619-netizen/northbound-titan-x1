@@ -1,0 +1,108 @@
+name: TITAN GPU Hardware R06
+on:
+  push:
+    branches: [feature/titan-gpu-hardware-r06]
+    paths: ['hardware/titan_gpu/**', '.github/workflows/titan-gpu-hardware-r06.yml']
+permissions:
+  contents: read
+jobs:
+  rtl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y iverilog yosys python3-pil
+      - name: R01 regression
+        run: |
+          iverilog -g2012 -s titan_simd_tb -o /tmp/r01 hardware/titan_gpu/rtl/titan_simd.sv hardware/titan_gpu/tests/titan_simd_tb.sv
+          vvp /tmp/r01
+      - name: R02 register and dispatch simulation
+        run: |
+          iverilog -g2012 -s titan_core_tb -o /tmp/r02 hardware/titan_gpu/rtl/*.sv hardware/titan_gpu/tests/titan_core_tb.sv
+          vvp /tmp/r02
+      - name: R03 memory and core integration
+        working-directory: hardware/titan_gpu
+        run: |
+          iverilog -g2012 -Wall -s titan_memory_core_tb -o /tmp/r03 rtl/*.sv tests/titan_memory_core_tb.sv
+          vvp /tmp/r03
+      - name: Simulate RGB stream and verify captured pixels
+        working-directory: hardware/titan_gpu
+        run: |
+          iverilog -g2012 -Wall -s titan_frame_tb -o /tmp/frame rtl/*.sv tests/titan_frame_tb.sv
+          vvp /tmp/frame
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          def reference(x,y):
+              radius = (x-39)**2
+              if y >= 21:
+                  t = y-21
+                  if radius <= 9+3*t and y%2 and (x+y)%4:
+                      return (255,184,117)
+                  return (84-5*t,61-3*t,140-6*t)
+              if y >= min(15+x//4,16+(63-x)//3):
+                  return (32,29,70)
+              if y >= min(10+abs(x-12)//2,13+abs(x-56)//2):
+                  return (80,51,100)
+              if radius+(y-13)**2 <= 36:
+                  return (255,243,175)
+              return (min(255,40+11*y),26+5*y,100+3*y)
+          with Image.open('sunset.ppm') as im:
+              assert im.size == (64,32)
+              for y in range(32):
+                  for x in range(64):
+                      assert im.getpixel((x,y)) == reference(x,y), (x,y,im.getpixel((x,y)))
+              im.save('sunset.png')
+              im.resize((1024,512), Image.Resampling.NEAREST).save('preview.png')
+          print('PASS: 2048 pixels matched independent sunset reference')
+          PY
+      - name: Verify triangle coverage and R04 framebuffer readback
+        working-directory: hardware/titan_gpu
+        run: |
+          /usr/bin/python3 tests/raster_vectors.py
+          iverilog -g2012 -Wall -s titan_raster_tb -o /tmp/raster rtl/*.sv tests/titan_raster_tb.sv
+          vvp /tmp/raster
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          with Image.open("sail.ppm") as frame:
+              assert frame.size == (64,32)
+              assert frame.tobytes() == bytes.fromhex(Path("pixels.hex").read_text())
+              frame.save("sail.png")
+              frame.resize((1024,512), Image.Resampling.NEAREST).save("sail-preview.png")
+          PY
+      - name: Synthesize rasterizer and frame modules separately
+        working-directory: hardware/titan_gpu
+        run: |
+          for top in titan_raster titan_frame titan_sunset; do
+            yosys -Q -T -p "read_verilog -sv rtl/*.sv; synth -flatten -top $top; check -assert; stat" > /tmp/$top.log || { tail -60 /tmp/$top.log; exit 1; }
+            tail -35 /tmp/$top.log
+          done
+      - name: Verify perspective, occlusion and frame output
+        working-directory: hardware/titan_gpu
+        run: |
+          /usr/bin/python3 tests/depth_vectors.py
+          iverilog -g2012 -Wall -s titan_depth_tb -o /tmp/depth rtl/*.sv tests/titan_depth_tb.sv
+          vvp /tmp/depth
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          with Image.open('crystal.ppm') as im:
+              assert im.size == (64,32)
+              ref = Path('depth_ref.hex').read_text().splitlines()[:2048]
+              assert im.tobytes() == bytes.fromhex(''.join(v[3:] for v in ref))
+              im.save('crystal.png')
+              im.resize((1024,512), Image.Resampling.NEAREST).save('crystal-preview.png')
+          PY
+      - name: Structural synthesis with inferred Z and color memory
+        working-directory: hardware/titan_gpu
+        run: |
+          yosys -Q -T -p 'read_verilog -sv rtl/*.sv; hierarchy -check -top titan_depth; flatten; proc; opt; memory -nomap; opt; check -assert; select -assert-count 1 t:$mem_v2; stat' > /tmp/depth.log || { tail -60 /tmp/depth.log; exit 1; }
+          tail -45 /tmp/depth.log
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TITAN-R06-Crystal
+          path: |
+            hardware/titan_gpu/crystal*.png
+            hardware/titan_gpu/crystal.ppm
+          if-no-files-found: error
+          retention-days: 7

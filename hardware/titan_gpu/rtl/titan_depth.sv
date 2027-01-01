@@ -14,7 +14,7 @@ endmodule
 // Combinational ROM: three packed (signed x, signed y, unsigned z) vertices,
 // RGB888. Hold last_index and ROM stable until done. Strict greater inverse
 // depth wins, equal quantized depths retain the first fragment.
-module titan_depth(
+module titan_depth #(parameter BOUNDED=1)(
  input wire clk,rst,start,
  input wire [4:0] last_index,
  output reg [4:0] index,
@@ -26,7 +26,7 @@ module titan_depth(
  output reg done
 );
  localparam IDLE=0,CLEAR=1,A=2,B=3,C=4,READ=5,TEST=6,NEXT_FACE=7,
-            FETCH=8,EMIT=9;
+            FETCH=8,EMIT=9,BOX=10;
  reg [3:0] state;
  reg [10:0] pos;
  wire [5:0] x=pos[5:0];
@@ -39,6 +39,21 @@ module titan_depth(
  titan_project project(vertex[23:16],vertex[15:8],vertex[7:0],u,v,inv,ok);
  reg signed [7:0] ax,ay,bx,by,cx,cy;
  reg [11:0] za,zb,zc;
+ // Pixel centers are half-integers: the maximum vertex is exclusive.
+ function automatic signed [7:0] lo(input signed [7:0] a,b,c);
+   lo = a<b ? (a<c ? a:c) : (b<c ? b:c);
+ endfunction
+ function automatic signed [7:0] hi(input signed [7:0] a,b,c);
+   hi = a>b ? (a>c ? a:c) : (b>c ? b:c);
+ endfunction
+ wire signed [7:0] xmin=lo(ax,bx,cx), ymin=lo(ay,by,cy);
+ wire signed [7:0] xmax=hi(ax,bx,cx), ymax=hi(ay,by,cy);
+ wire signed [7:0] left_x=xmin<0 ? 8'sd0 : xmin;
+ wire signed [7:0] top_y=ymin<0 ? 8'sd0 : ymin;
+ wire signed [7:0] right_x=xmax>64 ? 8'sd64 : xmax;
+ wire signed [7:0] bottom_y=ymax>32 ? 8'sd32 : ymax;
+ reg [5:0] first_x,last_x;
+ reg [4:0] last_y;
  wire hit;
  titan_coverage coverage(x,y,ax,ay,bx,by,cx,cy,hit);
 
@@ -87,9 +102,25 @@ module titan_depth(
      CLEAR: begin pos<=pos+1'b1; if(&pos) state<=A; end
      A: begin ax<=u; ay<=v; za<=inv; state<=ok ? B : NEXT_FACE; end
      B: begin bx<=u; by<=v; zb<=inv; state<=ok ? C : NEXT_FACE; end
-     C: begin cx<=u; cy<=v; zc<=inv; state<=ok ? READ : NEXT_FACE; end
+     C: begin cx<=u; cy<=v; zc<=inv; state<=ok ? (BOUNDED ? BOX : READ) : NEXT_FACE; end
+     BOX: begin
+       if(left_x>=right_x || top_y>=bottom_y) state<=NEXT_FACE;
+       else begin
+         first_x<=left_x[5:0];
+         last_x<=right_x-1;
+         last_y<=bottom_y-1;
+         pos<={top_y[4:0],left_x[5:0]};
+         state<=READ;
+       end
+     end
      READ: state<=TEST;
-     TEST: begin pos<=pos+1'b1; state<=(&pos) ? NEXT_FACE : READ; end
+     TEST: if(BOUNDED) begin
+       if(x==last_x && y==last_y) begin pos<=0; state<=NEXT_FACE; end
+       else begin
+         pos<=x==last_x ? {y+5'd1,first_x} : pos+1'b1;
+         state<=READ;
+       end
+     end else begin pos<=pos+1'b1; state<=(&pos) ? NEXT_FACE : READ; end
      NEXT_FACE: if(index==last_index) state<=FETCH;
                 else begin index<=index+1'b1; state<=A; end
      FETCH: state<=EMIT;

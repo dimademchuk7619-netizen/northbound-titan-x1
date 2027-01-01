@@ -1,0 +1,31 @@
+name: TITAN LOCAL R01
+on:
+  push:
+    branches: [feature/titan-local-r01]
+    paths: ['local/**', '.github/workflows/titan-local-r01.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          $p='C:\My Games\Test.uproject'
+          $profiles=@{Large=60; Balanced=75; Quality=100}
+          foreach ($k in $profiles.Keys) {
+            $s=./local/TitanLocal.ps1 -Preview -Project $p -Map /Game/Test -Preset $k
+            if (!$s.StartsWith('"'+$p+'" /Game/Test -game ') -or !$s.Contains("r.ScreenPercentage $($profiles[$k]),") -or !$s.Contains('stat streaming')) { throw $s }
+            Write-Host "PASS $k $s"
+          }
+          foreach ($bad in @(@{Map='-bad';Project=$p},@{Project='abc.txt'},@{Launch=$true;Project=$p})) {
+            $rejected=$false
+            try { ./local/TitanLocal.ps1 -Preview @bad } catch { $rejected=$true }
+            if (!$rejected) {throw 'Bad input accepted'}
+          }
+          Write-Host 'PASS 3 negative cases'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: TITAN-LOCAL-R01
+          path: local/TitanLocal.ps1

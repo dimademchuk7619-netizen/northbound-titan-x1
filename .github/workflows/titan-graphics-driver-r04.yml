@@ -1,0 +1,36 @@
+name: TITAN Graphics Driver R04
+on:
+  push:
+    branches: [feature/titan-graphics-driver-r01]
+    paths: ['graphics/titan_driver/shaders/**', '.github/workflows/titan-graphics-driver-r04.yml']
+permissions:
+  contents: read
+jobs:
+  shader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shader toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools spirv-tools
+      - name: Compile and validate Vulkan 1.2 shader
+        run: |
+          mkdir -p shader-output
+          glslangValidator -V --target-env vulkan1.2 graphics/titan_driver/shaders/compute.comp -o shader-output/compute.spv
+          spirv-val --target-env vulkan1.2 shader-output/compute.spv
+      - name: Optimize and validate again
+        run: |
+          spirv-opt --target-env=vulkan1.2 -O shader-output/compute.spv -o shader-output/compute.opt.spv
+          spirv-val --target-env vulkan1.2 shader-output/compute.opt.spv
+          spirv-dis shader-output/compute.opt.spv -o shader-output/compute.opt.spvasm
+          grep -q 'OpEntryPoint GLCompute' shader-output/compute.opt.spvasm
+          wc -c shader-output/*.spv
+          sha256sum shader-output/*.spv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titan-shader-r04
+          path: shader-output/
+      - name: Scope
+        run: echo 'Shader compilation and static validation only; runtime dispatch and rendering not yet tested.'

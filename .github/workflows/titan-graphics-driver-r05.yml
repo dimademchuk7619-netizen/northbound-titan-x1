@@ -1,0 +1,49 @@
+name: TITAN Graphics Driver R05
+on:
+  push:
+    branches: [feature/titan-graphics-driver-r01]
+    paths: ['graphics/titan_driver/ray_core.py', '.github/workflows/titan-graphics-driver-r05.yml']
+permissions:
+  contents: read
+jobs:
+  ray:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ray geometry
+        run: |
+          PYTHONPATH=graphics/titan_driver python3 - <<'PY'
+          import unittest, random, math
+          from ray_core import *
+          class Tests(unittest.TestCase):
+              def test_hit(self):
+                  self.assertAlmostEqual(sphere_hit((0,0,0),(0,0,2),(0,0,5),1)[0],4)
+              def test_miss(self):
+                  self.assertIsNone(sphere_hit((0,0,0),(1,0,0),(0,0,5),1))
+              def test_inside(self):
+                  self.assertAlmostEqual(sphere_hit((0,0,0),(1,0,0),(0,0,0),2)[0],2)
+              def test_tangent(self):
+                  self.assertAlmostEqual(sphere_hit((0,0,0),(0,0,1),(1,0,5),1)[0],5)
+              def test_behind(self):
+                  self.assertIsNone(sphere_hit((0,0,0),(0,0,1),(0,0,-5),1))
+              def test_reflection(self):
+                  self.assertEqual(reflect((0,-1,0),(0,1,0)),(0,1,0))
+              def test_shadow(self):
+                  self.assertTrue(shadowed((0,0,0),(0,0,10),[((0,0,5),1)]))
+              def test_beyond_light(self):
+                  self.assertFalse(shadowed((0,0,0),(0,0,10),[((0,0,15),1)]))
+              def test_invalid(self):
+                  with self.assertRaises(ValueError): normalize((0,0,0))
+              def test_random(self):
+                  rng=random.Random(42)
+                  for _ in range(5000):
+                      d=normalize(tuple(rng.uniform(-1,1) for _ in range(3)))
+                      n=normalize(tuple(rng.uniform(-1,1) for _ in range(3)))
+                      r=reflect(d,n)
+                      self.assertAlmostEqual(dot(r,r),1)
+                      self.assertAlmostEqual(dot(r,n),-dot(d,n))
+          unittest.main(verbosity=2)
+          PY
+      - name: Scope
+        run: echo 'CPU geometry reference only; no GPU ray tracing, image rendering or performance claim.'

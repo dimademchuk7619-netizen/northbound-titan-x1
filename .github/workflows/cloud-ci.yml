@@ -78,7 +78,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86
-          TITAN_REAL_VM=1 python -m unittest -v test_r09_real_vm test_r09_guest_display
+          TITAN_REAL_VM=1 python -m unittest -v test_r09_real_vm test_r09_guest_display test_r09_persistent_storage
       - name: R09.3 real Linux guest boot
         working-directory: cloud/cluster_r03
         run: |

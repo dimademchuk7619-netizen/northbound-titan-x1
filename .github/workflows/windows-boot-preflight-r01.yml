@@ -1,0 +1,51 @@
+name: Windows boot preflight R01
+on:
+  push:
+    branches: [feature/windows-boot-r01]
+    paths: ['.github/workflows/windows-boot-preflight-r01.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install virtualization tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils ovmf swtpm
+      - name: Probe host and firmware
+        run: |
+          set -eux
+          nproc
+          free -h
+          df -h .
+          qemu-system-x86_64 --version
+          swtpm --version
+          find /usr/share/OVMF -type f
+          if test -r /dev/kvm && test -w /dev/kvm; then echo KVM_DEVICE_ACCESSIBLE; else echo KVM_UNAVAILABLE; fi
+          qemu-img create -f qcow2 /tmp/nb-test.qcow2 64G
+          qemu-img check /tmp/nb-test.qcow2
+      - name: QEMU execution smoke test
+        run: |
+          python3 - <<'PY'
+          import subprocess, json
+          p = subprocess.Popen(['qemu-system-x86_64','-machine','q35,accel=tcg','-m','512','-display','none','-nodefaults','-S','-qmp','stdio'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+          try:
+              greeting=json.loads(p.stdout.readline())
+              assert 'QMP' in greeting
+              for command in ('qmp_capabilities','query-status','quit'):
+                  p.stdin.write(json.dumps({'execute':command})+'\n')
+                  p.stdin.flush()
+                  while True:
+                      result=json.loads(p.stdout.readline())
+                      if 'error' in result: raise RuntimeError(result)
+                      if 'return' in result: break
+                  print(command,result)
+              assert p.wait(timeout=10)==0
+          finally:
+              if p.poll() is None: p.kill()
+          PY
+      - name: Scope of evidence
+        run: echo 'Preflight only. Windows boot, TPM attachment, GPU acceleration and streaming are not validated.'

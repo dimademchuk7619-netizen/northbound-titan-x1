@@ -1,0 +1,367 @@
+{
+  "summary": {
+    "90-oneshot": {
+      "median_ms": 507.46799999999996,
+      "max_ms": 941.485,
+      "requests": 144
+    },
+    "90-resident": {
+      "median_ms": 447.67449999999997,
+      "max_ms": 601.439,
+      "requests": 144
+    },
+    "auto-oneshot": {
+      "median_ms": 524.3620000000001,
+      "max_ms": 739.763,
+      "requests": 101
+    },
+    "auto-resident": {
+      "median_ms": 485.574,
+      "max_ms": 893.408,
+      "requests": 100
+    }
+  },
+  "starts_including_warmup": [
+    1,
+    1,
+    1
+  ],
+  "runs": [
+    {
+      "rows": 90,
+      "view": 0,
+      "samples": {
+        "resident": {
+          "ms": 366.3,
+          "requests": 12
+        },
+        "oneshot": {
+          "ms": 458.298,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 0,
+      "samples": {
+        "oneshot": {
+          "ms": 686.751,
+          "requests": 8
+        },
+        "resident": {
+          "ms": 859.428,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 0,
+      "samples": {
+        "resident": {
+          "ms": 893.408,
+          "requests": 9
+        },
+        "oneshot": {
+          "ms": 695.114,
+          "requests": 9
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 0,
+      "samples": {
+        "oneshot": {
+          "ms": 782.783,
+          "requests": 12
+        },
+        "resident": {
+          "ms": 487.824,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 1,
+      "samples": {
+        "resident": {
+          "ms": 450.969,
+          "requests": 12
+        },
+        "oneshot": {
+          "ms": 533.982,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 1,
+      "samples": {
+        "oneshot": {
+          "ms": 509.077,
+          "requests": 9
+        },
+        "resident": {
+          "ms": 353.234,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 1,
+      "samples": {
+        "resident": {
+          "ms": 440.172,
+          "requests": 8
+        },
+        "oneshot": {
+          "ms": 386.778,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 1,
+      "samples": {
+        "oneshot": {
+          "ms": 502.815,
+          "requests": 12
+        },
+        "resident": {
+          "ms": 571.181,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 0,
+      "samples": {
+        "resident": {
+          "ms": 601.439,
+          "requests": 12
+        },
+        "oneshot": {
+          "ms": 762.227,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 0,
+      "samples": {
+        "oneshot": {
+          "ms": 739.763,
+          "requests": 10
+        },
+        "resident": {
+          "ms": 627.655,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 0,
+      "samples": {
+        "resident": {
+          "ms": 848.434,
+          "requests": 9
+        },
+        "oneshot": {
+          "ms": 445.304,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 0,
+      "samples": {
+        "oneshot": {
+          "ms": 382.079,
+          "requests": 12
+        },
+        "resident": {
+          "ms": 444.38,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 1,
+      "samples": {
+        "resident": {
+          "ms": 388.607,
+          "requests": 12
+        },
+        "oneshot": {
+          "ms": 555.627,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 1,
+      "samples": {
+        "oneshot": {
+          "ms": 418.516,
+          "requests": 8
+        },
+        "resident": {
+          "ms": 457.655,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 1,
+      "samples": {
+        "resident": {
+          "ms": 513.493,
+          "requests": 8
+        },
+        "oneshot": {
+          "ms": 612.953,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 1,
+      "samples": {
+        "oneshot": {
+          "ms": 941.485,
+          "requests": 12
+        },
+        "resident": {
+          "ms": 524.039,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 0,
+      "samples": {
+        "resident": {
+          "ms": 574.441,
+          "requests": 12
+        },
+        "oneshot": {
+          "ms": 512.121,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 0,
+      "samples": {
+        "oneshot": {
+          "ms": 646.63,
+          "requests": 8
+        },
+        "resident": {
+          "ms": 586.774,
+          "requests": 10
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 0,
+      "samples": {
+        "resident": {
+          "ms": 420.879,
+          "requests": 8
+        },
+        "oneshot": {
+          "ms": 539.647,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 0,
+      "samples": {
+        "oneshot": {
+          "ms": 377.253,
+          "requests": 12
+        },
+        "resident": {
+          "ms": 354.483,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 1,
+      "samples": {
+        "resident": {
+          "ms": 336.266,
+          "requests": 12
+        },
+        "oneshot": {
+          "ms": 386.346,
+          "requests": 12
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 1,
+      "samples": {
+        "oneshot": {
+          "ms": 345.165,
+          "requests": 8
+        },
+        "resident": {
+          "ms": 358.241,
+          "requests": 8
+        }
+      }
+    },
+    {
+      "rows": null,
+      "view": 1,
+      "samples": {
+        "resident": {
+          "ms": 350.574,
+          "requests": 8
+        },
+        "oneshot": {
+          "ms": 400.078,
+          "requests": 9
+        }
+      }
+    },
+    {
+      "rows": 90,
+      "view": 1,
+      "samples": {
+        "oneshot": {
+          "ms": 368.452,
+          "requests": 12
+        },
+        "resident": {
+          "ms": 292.903,
+          "requests": 12
+        }
+      }
+    }
+  ]
+}

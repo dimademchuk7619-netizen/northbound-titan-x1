@@ -1,0 +1,258 @@
+{
+  "median": {
+    "fixed": {
+      "ms": 531.733,
+      "requests": 12.0
+    },
+    "R02": {
+      "ms": 463.20349999999996,
+      "requests": 18.0
+    },
+    "hotfix": {
+      "ms": 447.05449999999996,
+      "requests": 8.0
+    }
+  },
+  "runs": [
+    {
+      "view": 0,
+      "samples": [
+        {
+          "mode": "fixed",
+          "ms": 532.706,
+          "requests": 12
+        },
+        {
+          "mode": "R02",
+          "ms": 467.409,
+          "requests": 19
+        },
+        {
+          "mode": "hotfix",
+          "ms": 456.894,
+          "requests": 8
+        }
+      ]
+    },
+    {
+      "view": 1,
+      "samples": [
+        {
+          "mode": "fixed",
+          "ms": 470.34,
+          "requests": 12
+        },
+        {
+          "mode": "R02",
+          "ms": 528.894,
+          "requests": 21
+        },
+        {
+          "mode": "hotfix",
+          "ms": 374.282,
+          "requests": 8
+        }
+      ]
+    },
+    {
+      "view": 1,
+      "samples": [
+        {
+          "mode": "fixed",
+          "ms": 530.76,
+          "requests": 12
+        },
+        {
+          "mode": "hotfix",
+          "ms": 383.275,
+          "requests": 8
+        },
+        {
+          "mode": "R02",
+          "ms": 643.763,
+          "requests": 19
+        }
+      ]
+    },
+    {
+      "view": 0,
+      "samples": [
+        {
+          "mode": "fixed",
+          "ms": 414.374,
+          "requests": 12
+        },
+        {
+          "mode": "hotfix",
+          "ms": 443.109,
+          "requests": 8
+        },
+        {
+          "mode": "R02",
+          "ms": 458.998,
+          "requests": 17
+        }
+      ]
+    },
+    {
+      "view": 0,
+      "samples": [
+        {
+          "mode": "R02",
+          "ms": 387.911,
+          "requests": 17
+        },
+        {
+          "mode": "fixed",
+          "ms": 447.808,
+          "requests": 12
+        },
+        {
+          "mode": "hotfix",
+          "ms": 378.761,
+          "requests": 8
+        }
+      ]
+    },
+    {
+      "view": 1,
+      "samples": [
+        {
+          "mode": "R02",
+          "ms": 414.064,
+          "requests": 16
+        },
+        {
+          "mode": "fixed",
+          "ms": 443.161,
+          "requests": 12
+        },
+        {
+          "mode": "hotfix",
+          "ms": 470.61,
+          "requests": 8
+        }
+      ]
+    },
+    {
+      "view": 1,
+      "samples": [
+        {
+          "mode": "R02",
+          "ms": 329.097,
+          "requests": 17
+        },
+        {
+          "mode": "hotfix",
+          "ms": 412.959,
+          "requests": 8
+        },
+        {
+          "mode": "fixed",
+          "ms": 473.225,
+          "requests": 12
+        }
+      ]
+    },
+    {
+      "view": 0,
+      "samples": [
+        {
+          "mode": "R02",
+          "ms": 431.499,
+          "requests": 19
+        },
+        {
+          "mode": "hotfix",
+          "ms": 582.627,
+          "requests": 8
+        },
+        {
+          "mode": "fixed",
+          "ms": 625.77,
+          "requests": 12
+        }
+      ]
+    },
+    {
+      "view": 0,
+      "samples": [
+        {
+          "mode": "hotfix",
+          "ms": 507.876,
+          "requests": 9
+        },
+        {
+          "mode": "fixed",
+          "ms": 560.762,
+          "requests": 12
+        },
+        {
+          "mode": "R02",
+          "ms": 669.407,
+          "requests": 25
+        }
+      ]
+    },
+    {
+      "view": 1,
+      "samples": [
+        {
+          "mode": "hotfix",
+          "ms": 541.899,
+          "requests": 8
+        },
+        {
+          "mode": "fixed",
+          "ms": 662.338,
+          "requests": 12
+        },
+        {
+          "mode": "R02",
+          "ms": 454.529,
+          "requests": 16
+        }
+      ]
+    },
+    {
+      "view": 1,
+      "samples": [
+        {
+          "mode": "hotfix",
+          "ms": 430.918,
+          "requests": 8
+        },
+        {
+          "mode": "R02",
+          "ms": 518.743,
+          "requests": 20
+        },
+        {
+          "mode": "fixed",
+          "ms": 651.576,
+          "requests": 12
+        }
+      ]
+    },
+    {
+      "view": 0,
+      "samples": [
+        {
+          "mode": "hotfix",
+          "ms": 451.0,
+          "requests": 8
+        },
+        {
+          "mode": "R02",
+          "ms": 519.298,
+          "requests": 17
+        },
+        {
+          "mode": "fixed",
+          "ms": 612.125,
+          "requests": 12
+        }
+      ]
+    }
+  ]
+}

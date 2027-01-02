@@ -1,0 +1,90 @@
+name: NORTHBOUND Cloud CI
+on:
+  push:
+    branches: ['feature/cloud-dispatch-r02-hotfix02']
+  pull_request:
+    branches: [main]
+    paths: ['cloud/**', '.github/workflows/cloud-ci.yml']
+permissions:
+  contents: read
+concurrency:
+  group: cloud-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core-and-dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependency
+        run: python -m pip install Pillow
+      - name: Cloud Core regression
+        working-directory: cloud/r02_hotfix01
+        run: |
+          set -euo pipefail
+          for d in ../r02 .; do g++ -std=c++17 -O3 -Wall -Wextra -Werror -pthread "$d/ray.cpp" -o "$d/ray"; done
+          python test_server.py
+          python compare.py
+          python load_test.py
+      - name: Dispatcher regression and pixel validation
+        run: bash cloud/dispatch_r02_hotfix02/check.sh
+
+      - name: HOTFIX03 policy tests
+        run: python cloud/dispatch_r02_hotfix03/test_policy.py
+      - name: HOTFIX03 paired benchmark
+        run: python cloud/dispatch_r02_hotfix03/benchmark.py > cloud-benchmark.json
+      - name: Publish measured benchmark summary
+        run: |
+          python -c 'import json; print(json.dumps(json.load(open("cloud-benchmark.json"))["summary"], indent=2))' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloud-benchmark
+          path: cloud-benchmark.json
+          retention-days: 3
+
+      - name: R03 cluster registry tests
+        run: python -m unittest discover -s cloud/cluster_r03 -p 'test_*.py'
+
+      - name: R03 actual Linux node probe
+        run: |
+          python cloud/cluster_r03/node_agent.py | tee node-resources.json
+          python -c 'import json; d=json.load(open("node-resources.json")); assert d["cpu"] >= 0 and d["ram_mib"] >= 0 and d["gpu_mib"] == 0 and not d["gpu_verified"]'
+      - name: R08.5 measured local performance
+        working-directory: cloud/cluster_r03
+        run: |
+          python performance_engine.py | tee titan-performance.json
+          python -c 'import json; d=json.load(open("titan-performance.json")); assert d["cpu"]["samples"] and d["memory"]["mib_per_second"] > 0 and d["filesystem"]["write_mib_s"] > 0 and not d["gpu_verified"]'
+          cat titan-performance.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titan-performance
+          path: cloud/cluster_r03/titan-performance.json
+          retention-days: 3
+      - name: R08.9 actual hardware readiness
+        working-directory: cloud/cluster_r03
+        run: |
+          python hardware_intelligence.py > titan-hardware.json
+          cat titan-hardware.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titan-hardware
+          path: cloud/cluster_r03/titan-hardware.json
+          retention-days: 3
+      - name: R09.1 real guest execution
+        working-directory: cloud/cluster_r03
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf swtpm
+          TITAN_REAL_VM=1 python -m unittest -v test_r09_real_vm test_r09_guest_display test_r09_persistent_storage test_r10_windows_readiness test_r11_uefi
+      - name: R09.3 real Linux guest boot
+        working-directory: cloud/cluster_r03
+        run: |
+          sudo apt-get install -y --no-install-recommends cpio busybox-static
+          kernel="/boot/vmlinuz-$(uname -r)"
+          sudo test -f "$kernel"
+          sudo cp "$kernel" "$RUNNER_TEMP/titan-vmlinuz"
+          sudo chmod 644 "$RUNNER_TEMP/titan-vmlinuz"
+          TITAN_LINUX_KERNEL="$RUNNER_TEMP/titan-vmlinuz" python -m unittest -v test_r09_linux_boot test_r09_linux_shell test_r09_remote_console
